@@ -80,7 +80,8 @@ app.use('/api', (req, res, next) => {
 });
 
 app.use('/uploads', express.static(uploadDir, { maxAge: '7d', fallthrough: false }));
-app.use(express.static(PUBLIC, { extensions: ['html'], maxAge: PROD ? '1h' : 0 }));
+// Pages, scripts and styles are re-checked on every visit (cheap, thanks to ETags), so an update shows up at once.
+app.use(express.static(PUBLIC, { extensions: ['html'], maxAge: 0, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 
 // ---------------------------------------------------------------- helpers
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);

@@ -62764,7 +62764,7 @@ app.use("/api", (req, res, next) => {
   next();
 });
 app.use("/uploads", import_express.default.static(uploadDir, { maxAge: "7d", fallthrough: false }));
-app.use(import_express.default.static(PUBLIC, { extensions: ["html"], maxAge: PROD ? "1h" : 0 }));
+app.use(import_express.default.static(PUBLIC, { extensions: ["html"], maxAge: 0, setHeaders: (res) => res.set("Cache-Control", "no-cache") }));
 var wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 var hits = /* @__PURE__ */ new Map();
 function limit(key, max, minutes) {
