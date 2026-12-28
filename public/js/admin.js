@@ -22,6 +22,7 @@ const ago = (t) => { const h = Math.round((Date.now() - t) / 3600e3); return h <
 async function load() {
   $$('#tabs [data-s]').forEach((b) => b.classList.toggle('dark', b.dataset.s !== tab));
   $('#howto').classList.toggle('hidden', tab !== 'pending');
+  const sampleNote = tab === 'samples' ? '<p class="small muted">Sample profiles are only for show. Members can see them and their free times, but the site refuses bookings and messages to them, so their inbox and hangouts stay empty. Use “Log in as” to look around as one.</p>' : '';
   history.replaceState(null, '', tab === 'messages' ? '#messages' : location.pathname);
   if (tab === 'messages') {
     const q = $('#q').value.trim();
@@ -47,7 +48,11 @@ async function load() {
     return;
   }
   const rows = await api(`/api/admin/users?status=${tab}&q=${encodeURIComponent($('#q').value.trim())}`);
-  $('#list').innerHTML = rows.map((u) => `<div class="verify-row" data-id="${u.id}">
+  $('#list').innerHTML = sampleNote + rows.map((u) => u.demo ? `<div class="verify-row" data-id="${u.id}" style="grid-template-columns:90px 1fr">
+    <div class="shot ph">${photoHtml(u)}</div>
+    <div><h3 style="margin:0">${esc(u.name)} <span class="tag">${esc(cfg.genders[u.gender])}, ${u.age}</span> <span class="tag">Sample</span></h3>
+      <div class="small" style="margin:6px 0">${whereLine(u)} · ${inr(u.rate)}/hr · ${esc(u.activities.join(', '))}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small dark" data-loginas="${u.id}">👀 Log in as</button><a class="btn small dark" href="/friend/${u.id}">View profile</a><button class="btn small danger" data-a="delete">🗑️ Delete</button></div></div></div>` : `<div class="verify-row" data-id="${u.id}">
     <div><div class="small muted">Profile photo</div><div class="shot ph">${photoHtml(u)}</div></div>
     <div><div class="small muted">Live selfie</div><div class="shot"><img src="/admin/selfie/${u.id}" alt="Selfie"></div>
       <div class="small" style="margin-top:6px">Asked to: <b>${esc(u.selfie_challenge)}</b></div></div>

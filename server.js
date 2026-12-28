@@ -648,16 +648,17 @@ app.get('/api/admin/stats', adminOnly, wrap(async (req, res) => {
 }));
 
 app.get('/api/admin/users', adminOnly, wrap(async (req, res) => {
+  const samples = req.query.status === 'samples';
   const status = ['pending', 'approved', 'rejected', 'banned'].includes(req.query.status) ? req.query.status : 'pending';
   const q = String(req.query.q || '').trim().slice(0, 60);
-  const p = [status];
-  let where = 'status = ? AND is_demo = 0';
+  const p = samples ? [] : [status];
+  let where = samples ? 'is_demo = 1' : 'status = ? AND is_demo = 0';
   if (q) { where += ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
-  const rows = await all(`SELECT * FROM users WHERE ${where} ORDER BY created_at ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 100`, ...p);
+  const rows = await all(`SELECT * FROM users WHERE ${where} ORDER BY ${samples ? 'id ASC' : `created_at ${status === 'pending' ? 'ASC' : 'DESC'}`} LIMIT 100`, ...p);
   res.json(rows.map((u) => ({
     ...publicProfile(u), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
     selfie_challenge: u.selfie_challenge, email_verified: Boolean(u.email_verified), status: u.status, status_note: u.status_note,
-    fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at),
+    fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at), demo: Boolean(u.is_demo),
   })));
 }));
 
@@ -894,7 +895,7 @@ app.get('/api/admin/messages', adminOnly, wrap(async (req, res) => {
 
 app.post('/api/admin/users/:id/login-as', adminOnly, wrap(async (req, res) => {
   const u = await one('SELECT * FROM users WHERE id = ?', Number(req.params.id) || 0);
-  if (!u || u.is_demo) return res.status(404).json({ error: 'Member not found' });
+  if (!u) return res.status(404).json({ error: 'Member not found' });
   req.session.impersonator = { admin: req.session.admin === true, userId: req.session.admin ? null : req.user?.id ?? null };
   req.session.admin = false;
   req.session.userId = u.id;
