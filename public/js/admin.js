@@ -9,7 +9,8 @@ async function stats() {
   const box = (n, l) => `<div class="card"><div style="font:900 30px var(--display);color:var(--pink)">${n || 0}</div>${l}</div>`;
   const m = s.mail;
   const ok = m.check.startsWith('OK');
-  $('#mail-status').innerHTML = `· <b style="color:var(--${ok ? 'ok' : m.enabled ? 'warn' : 'bad'})">${esc(m.check)}</b> · from ${esc(m.from)}${m.enabled ? ` via ${esc(m.host)}:${m.port} as ${esc(m.user)}` : ''}`;
+  const fromOk = /@friendforhire\.in>?$/i.test(m.from.trim());
+  $('#mail-status').innerHTML = `· <b style="color:var(--${ok ? 'ok' : m.enabled ? 'warn' : 'bad'})">${esc(m.check)}</b> · from ${esc(m.from)}${fromOk ? '' : ' <b style="color:var(--bad)">⚠ MAIL_FROM should be an @friendforhire.in address</b>'}${m.enabled ? ` via ${esc(m.host)}:${m.port} as ${esc(m.user)}` : ''}`;
   $('#mail-notify').textContent = s.notify.length ? `"New member to verify" emails go to: ${s.notify.join(', ')}` : 'Nobody gets "new member" emails yet. Set SUPERADMIN_EMAIL (and/or ADMIN_EMAIL), then restart.';
   $('#samples-n').textContent = `${s.samples} on the site now (no photos, can't log in or be hired, labelled “Sample”)`;
   $('#stats').innerHTML = box(s.users.pending, 'Waiting for verification') + box(s.users.approved, 'Verified members')
@@ -51,6 +52,7 @@ async function load() {
         ${u.status === 'pending' || u.status === 'approved' ? '<button class="btn small dark" data-a="reject">Reject…</button>' : ''}
         ${u.fee_status === 'due' ? '<button class="btn small dark" data-a="fee-paid">Mark fee paid</button><button class="btn small dark" data-a="waive-fee">Waive fee</button>' : ''}
         ${u.status === 'banned' ? '<button class="btn small dark" data-a="unban">Unban</button>' : '<button class="btn small danger" data-a="ban">Ban</button>'}
+        ${u.email_verified ? '' : '<button class="btn small dark" data-a="resend-verify">📧 Resend verification email</button>'}
         <button class="btn small danger" data-a="delete">🗑️ Delete</button>
       </div>
     </div></div>`).join('') || '<p class="muted">Nobody here.</p>';
@@ -74,7 +76,7 @@ $('#list').addEventListener('click', async (e) => {
       if (a === 'ban') { note = prompt('Why are you banning them?', 'Broke the platonic-only rules'); if (note === null) return; }
       await api(`/api/admin/users/${id}/${a}`, { method: 'POST', body: { note } });
     }
-    toast('Done ✓');
+    toast(b.dataset.a === 'resend-verify' ? 'Verification email sent 📧' : 'Done ✓');
     load();
     stats();
   } catch (err) { toast(err.message, true); }

@@ -153,9 +153,9 @@ function saveImage(img, dir, prefix) {
   return file;
 }
 
-async function sendVerify(u) {
+async function sendVerify(u, { wait = false } = {}) {
   const t = await makeToken(u.id, 'verify', 48);
-  sendLater({
+  return (wait ? sendMail : sendLater)({
     to: u.email,
     subject: 'Confirm your email for FriendForHire 💖',
     ...layout({
@@ -672,6 +672,10 @@ async function adminAction(u, a, note) {
     await run('DELETE FROM sessions WHERE sess LIKE ?', `%"userId":${u.id}}%`).catch(() => {});
   } else if (a === 'unban') {
     await run("UPDATE users SET status = 'pending', status_note = '' WHERE id = ?", u.id);
+  } else if (a === 'resend-verify') {
+    if (u.email_verified) return 'Their email is already confirmed';
+    if (u.is_demo) return 'Sample profiles have no mailbox';
+    try { await sendVerify(u, { wait: true }); } catch (e) { return `Sending failed: ${e.code || ''} ${e.response || e.message}`; }
   } else if (a === 'delete') {
     await deleteMember(u);
   } else if (a === 'fee-paid') {
@@ -820,7 +824,7 @@ app.post('/api/admin/test-email', adminOnly, wrap(async (req, res) => {
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return res.status(400).json({ error: 'Enter an email address' });
   if (!smtpEnabled) return res.status(400).json({ error: 'This server has no way to send email: SMTP_HOST is not set and sendmail was not found. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart.' });
   try {
-    await sendMail({ to, subject: 'Test email from FriendForHire ✅', ...layout({ heading: 'Email works! 🎉', intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: 'Open admin', url: `${APP_URL}/admin` }) });
+    await sendMail({ to, subject: 'Test email from FriendForHire ✅', ...layout({ heading: 'Email works! 🎉', intro: 'This is a test email from FriendForHire. If you can read this, emails to members are working.', button: 'Open admin', url: `${APP_URL}/admin` }) });
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: `Sending failed: ${e.code || ''} ${e.response || e.message}` });

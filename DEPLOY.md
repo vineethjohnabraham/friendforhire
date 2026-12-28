@@ -1,13 +1,13 @@
-# Put FriendForHire live on cPanel (rydelabs.xyz → friendforhire.in)
+# Put FriendForHire live on cPanel (friendforhire.in)
 
-Same steps as your other rydelabs apps. About 20 minutes.
+About 20 minutes. `<cpanel-user>` below means your cPanel user name.
 
 ## 1. Database (already created)
 
-Database `rydelabs35_friendforhire`, user `friendforhire-admin`.
+Database `<cpanel-user>_friendforhire`, user `friendforhire-admin`.
 
-1. cPanel → **MySQL® Databases** → **Current Users**: note the exact user name. cPanel normally adds the prefix, so it is likely `rydelabs35_friendforhire-admin`.
-2. **Add User To Database** → that user + `rydelabs35_friendforhire` → **ALL PRIVILEGES** → **Make Changes**.
+1. cPanel → **MySQL® Databases** → **Current Users**: note the exact user name. cPanel normally adds the prefix, so it is likely `<cpanel-user>_friendforhire-admin`.
+2. **Add User To Database** → that user + `<cpanel-user>_friendforhire` → **ALL PRIVILEGES** → **Make Changes**.
 3. The password was typed in a chat, so click **Change Password** on the user and set a new one. Use the new one only in `.env` (step 5).
 
 You don't create tables by hand. The app creates `users`, `sessions`, `tokens`, `hires`, `messages` and `reports` on its first start. To check the database before launch, run `npm run db:setup` in the cPanel Terminal (step 6).
@@ -19,11 +19,11 @@ You don't create tables by hand. The app creates `users`, `sessions`, `tokens`, 
 
 ## 3. Upload
 
-The app lives in `/home/rydelabs35/friendforhire_app` (cPanel already made `public` and `tmp` inside it).
+The app lives in `/home/<cpanel-user>/friendforhire_app` (cPanel already made `public` and `tmp` inside it).
 
 1. cPanel → **File Manager** → open `friendforhire_app`.
 2. **Upload** → choose `friendforhire_app-upload.zip` → wait for 100% → go back.
-3. Right-click the zip → **Extract** → extract into `/home/rydelabs35/friendforhire_app`. If it asks, let it overwrite.
+3. Right-click the zip → **Extract** → extract into `/home/<cpanel-user>/friendforhire_app`. If it asks, let it overwrite.
    You now see `server.js`, `app.cjs`, `package.json` and more next to `public` and `tmp`.
 4. Delete the zip.
 
@@ -50,11 +50,11 @@ In File Manager, open `friendforhire_app` (Settings → Show Hidden Files), copy
 Edit the app → **Run NPM Install** → **Restart**. Optional check in Terminal:
 
 ```
-source /home/rydelabs35/nodevenv/friendforhire_app/22/bin/activate && cd ~/friendforhire_app
+source /home/<cpanel-user>/nodevenv/friendforhire_app/22/bin/activate && cd ~/friendforhire_app
 npm run db:setup
 ```
 
-It prints `OK: tables ready in rydelabs35_friendforhire`.
+It prints `OK: tables ready in <cpanel-user>_friendforhire`.
 
 If the site shows an error, read `startup-error.log` or `stderr.log` in the app folder. `Access denied for user` means the DB user/password in `.env` is wrong or the user isn't added to the database.
 

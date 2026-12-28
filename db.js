@@ -1,5 +1,5 @@
-// Database layer, same pattern as the other rydelabs apps:
-// - MySQL / MariaDB on the rydelabs.xyz cPanel server when DB_HOST is set
+// Database layer:
+// - MySQL / MariaDB on the cPanel server when DB_HOST is set
 // - SQLite (Node's built-in node:sqlite, file data/friendsforhire.db) on your own computer
 //
 //   await one(sql, ...params)  -> first row or undefined

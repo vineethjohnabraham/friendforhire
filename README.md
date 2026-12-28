@@ -2,7 +2,7 @@
 
 Hire a verified friend in Bengaluru, by the hour. Strictly platonic. For locals and people visiting Bengaluru.
 
-- Node.js 20.11+ · Express 5 · MySQL on rydelabs (cPanel), SQLite on your own computer
+- Node.js 20.11+ · Express 5 · MySQL on cPanel, SQLite on your own computer
 - Emails from hello@friendforhire.in (on your computer they appear at http://localhost:3000/dev/outbox)
 
 ## Run on your computer
@@ -17,7 +17,7 @@ Open http://localhost:3000.
 
 ## Put it live
 
-See [DEPLOY.md](DEPLOY.md). The cPanel app folder is `/home/rydelabs35/friendforhire_app`, startup file `app.cjs`.
+See [DEPLOY.md](DEPLOY.md). The cPanel app folder is `/home/<cpanel-user>/friendforhire_app`, startup file `app.cjs`.
 
 ## Where things are
 
