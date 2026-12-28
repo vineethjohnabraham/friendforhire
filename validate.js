@@ -92,18 +92,19 @@ export function gender(v) {
   return v;
 }
 
-/** Date of birth as YYYY-MM-DD; members must be 18 or older. */
+/** Date of birth typed as DD/MM/YYYY (also accepts YYYY-MM-DD); stored as YYYY-MM-DD. Members must be 18+. */
 export function dob(v) {
   const d = str(v, 10);
-  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d);
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(d);
+  const m = dmy ? [d, dmy[3], dmy[2].padStart(2, '0'), dmy[1].padStart(2, '0')] : /^(\d{4})-(\d\d)-(\d\d)$/.exec(d);
   const born = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  if (!born || born.getUTCDate() !== +m[3]) throw new Invalid('dob', 'Enter your date of birth');
+  if (!born || born.getUTCDate() !== +m[3] || born.getUTCMonth() !== +m[2] - 1) throw new Invalid('dob', 'Enter your date of birth as DD/MM/YYYY');
   const now = new Date();
   let age = now.getUTCFullYear() - born.getUTCFullYear();
   if (now.getUTCMonth() < born.getUTCMonth() || (now.getUTCMonth() === born.getUTCMonth() && now.getUTCDate() < born.getUTCDate())) age--;
   if (age < 18) throw new Invalid('dob', 'You must be 18 or older to join');
   if (age > 80) throw new Invalid('dob', 'Check your date of birth');
-  return d;
+  return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
 export function age(d) {
@@ -233,3 +234,6 @@ export function visit(from, to) {
   if (dayMs(t) - dayMs(f) > 183 * 864e5) throw new Invalid('visit_to', 'Visits can be up to 6 months. Staying longer? Choose "I live in Bengaluru".');
   return { visit_from: f, visit_to: t };
 }
+
+/** YYYY-MM-DD → DD/MM/YYYY for display. */
+export const ddmmyyyy = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || '') ? d.split('-').reverse().join('/') : d || '');

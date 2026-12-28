@@ -45,9 +45,21 @@ form.password.addEventListener('input', () => {
   $('#pw-bar').style.width = `${score * 25}%`;
   $('#pw-bar').style.background = ['#ff5a5a', '#ff5a5a', '#ffd23d', '#3dffa8', '#3dffa8'][score];
 });
-const maxDob = new Date();
-maxDob.setFullYear(maxDob.getFullYear() - 18);
-form.dob.max = maxDob.toISOString().slice(0, 10);
+// Date of birth as DD/MM/YYYY: slashes are added while typing.
+form.dob.addEventListener('input', () => {
+  const digits = form.dob.value.replace(/\D/g, '').slice(0, 8);
+  form.dob.value = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('/');
+});
+function dobAge(s) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  if (!m) return NaN;
+  const born = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (born.getDate() !== +m[1] || born.getMonth() !== +m[2] - 1) return NaN;
+  const now = new Date();
+  let age = now.getFullYear() - born.getFullYear();
+  if (now < new Date(now.getFullYear(), born.getMonth(), born.getDate())) age--;
+  return age;
+}
 
 // ---- profile photo
 $('#photo-file').addEventListener('change', async (e) => {
@@ -114,7 +126,10 @@ function check(n) {
     const p = form.password.value;
     if (p.length < 10 || !/[a-z]/i.test(p) || !/\d/.test(p) || !/[^a-z0-9]/i.test(p)) return err('password', 'Use 10+ characters with letters, a number and a symbol');
     if (!/^(\+?91|0)?[6-9]\d{9}$/.test(v('phone').replace(/[\s-]/g, ''))) return err('phone', 'Enter a valid 10-digit mobile number');
-    if (!v('dob') || v('dob') > form.dob.max) return err('dob', 'You must be 18 or older');
+    const age = dobAge(v('dob'));
+    if (Number.isNaN(age)) return err('dob', 'Enter your date of birth as DD/MM/YYYY');
+    if (age < 18) return err('dob', 'You must be 18 or older to join');
+    if (age > 80) return err('dob', 'Check your date of birth');
     if (!v('gender')) return err('gender', 'Choose one');
   }
   if (n === 2 && !v('linkedin') && !v('instagram')) return err('linkedin', 'Add your LinkedIn or Instagram');

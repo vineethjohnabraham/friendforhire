@@ -612,7 +612,7 @@ app.get('/api/admin/users', adminOnly, wrap(async (req, res) => {
   if (q) { where += ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
   const rows = await all(`SELECT * FROM users WHERE ${where} ORDER BY created_at ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 100`, ...p);
   res.json(rows.map((u) => ({
-    ...publicProfile(u), email: u.email, phone: u.phone, dob: u.dob, linkedin: u.linkedin, instagram: u.instagram,
+    ...publicProfile(u), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
     selfie_challenge: u.selfie_challenge, email_verified: Boolean(u.email_verified), status: u.status, status_note: u.status_note,
     fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at),
   })));
@@ -728,7 +728,7 @@ function notifyNewMember(u, subject) {
   const where = u.residency === 'visiting' ? `Visiting from ${esc(u.home_city)} · ${esc(u.visit_from)} to ${esc(u.visit_to)}` : `Lives in Bengaluru (${esc(u.locality)}) · from ${esc(u.home_city)}`;
   const extra = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr>${cell('photo@ffh', 'Profile photo')}${cell('selfie@ffh', `Live selfie — asked to: ${esc(u.selfie_challenge)}`)}</tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px">
-${row('Name', esc(u.name))}${row('Gender, age', `${esc(V.GENDERS[u.gender])}, ${V.age(u.dob)} (DOB ${esc(u.dob)})`)}${row('Email', `${esc(u.email)} ${u.email_verified ? '✅ confirmed' : '⏳ not confirmed yet'}`)}
+${row('Name', esc(u.name))}${row('Gender, age', `${esc(V.GENDERS[u.gender])}, ${V.age(u.dob)} (DOB ${esc(V.ddmmyyyy(u.dob))})`)}${row('Email', `${esc(u.email)} ${u.email_verified ? '✅ confirmed' : '⏳ not confirmed yet'}`)}
 ${row('Mobile', esc(u.phone))}${row('Where', where)}
 ${row('LinkedIn', u.linkedin ? `<a href="${esc(u.linkedin)}" style="color:#ff7ac0">${esc(u.linkedin)}</a>` : '')}
 ${row('Instagram', u.instagram ? `<a href="https://www.instagram.com/${esc(u.instagram)}/" style="color:#ff7ac0">@${esc(u.instagram)}</a>` : '')}
@@ -777,7 +777,7 @@ app.get('/review/:id', wrap(async (req, res) => {
   const done = req.query.done ? `<div class="card" style="border-color:var(--ok);margin:16px 0">✅ ${esc(req.query.done)}</div>` : '';
   reviewPage(res, `${done}
   <h1 style="margin:24px 0 6px">${esc(u.name)} <span class="status-pill ${esc(u.status)}">${esc(u.status)}</span></h1>
-  <p class="muted">${esc(V.GENDERS[u.gender])}, ${V.age(u.dob)} · ${esc(u.email)} ${u.email_verified ? '✅' : '(email not confirmed yet)'} · 📱 ${esc(u.phone)}<br>${u.residency === 'visiting' ? `✈️ Visiting from ${esc(u.home_city)}, ${esc(u.visit_from)} → ${esc(u.visit_to)}` : `🏠 Bengaluru local · ${esc(u.locality)} · from ${esc(u.home_city)}`}</p>
+  <p class="muted">${esc(V.GENDERS[u.gender])}, ${V.age(u.dob)} (DOB ${esc(V.ddmmyyyy(u.dob))}) · ${esc(u.email)} ${u.email_verified ? '✅' : '(email not confirmed yet)'} · 📱 ${esc(u.phone)}<br>${u.residency === 'visiting' ? `✈️ Visiting from ${esc(u.home_city)}, ${esc(u.visit_from)} → ${esc(u.visit_to)}` : `🏠 Bengaluru local · ${esc(u.locality)} · from ${esc(u.home_city)}`}</p>
   <div class="row" style="margin:18px 0">
     <div><div class="small muted">Profile photo</div><div class="ph" style="border-radius:18px;border:2px solid var(--pink)">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : ''}</div></div>
     <div><div class="small muted">Live selfie — asked to: <b>${esc(u.selfie_challenge)}</b></div><div class="ph" style="border-radius:18px;border:2px solid var(--pink)"><img src="/review/${u.id}/selfie?${q}" alt=""></div></div>
