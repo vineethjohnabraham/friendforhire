@@ -73,7 +73,7 @@ export async function chrome() {
   document.body.insertAdjacentHTML('beforeend', `<footer><div class="wrap">
     <div><a class="logo" href="/">friends<span>for</span>hire<small>.in</small></a><p>Rent a bestie in Bengaluru. Strictly platonic. 💖<br>Questions? <a href="mailto:hello@friendsforhire.in">hello@friendsforhire.in</a></p></div>
     <div><a href="/browse">Browse friends</a><a href="/join">Become a friend</a><a href="/rules">Rules & safety</a><a href="/rules#terms">Terms</a><a href="/rules#privacy">Privacy</a>
-    <p class="small">© ${new Date().getFullYear()} FriendsForHire.in · A rydelabs product · 18+ only</p></div></div></footer>`);
+    <p class="small">© ${new Date().getFullYear()} FriendsForHire.in · 18+ only</p></div></div></footer>`);
   return cfg;
 }
 

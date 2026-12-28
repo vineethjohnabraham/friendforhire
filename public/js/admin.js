@@ -7,6 +7,10 @@ let tab = 'pending';
 async function stats() {
   const s = await api('/api/admin/stats');
   const box = (n, l) => `<div class="card"><div style="font:900 30px var(--display);color:var(--pink)">${n || 0}</div>${l}</div>`;
+  const m = s.mail;
+  const ok = m.check.startsWith('OK');
+  $('#mail-status').innerHTML = `· <b style="color:var(--${ok ? 'ok' : m.enabled ? 'warn' : 'bad'})">${esc(m.check)}</b> · from ${esc(m.from)}${m.enabled ? ` via ${esc(m.host)}:${m.port} as ${esc(m.user)}` : ''}`;
+  $('#mail-notify').textContent = s.notify.length ? `"New member to verify" emails go to: ${s.notify.join(', ')}` : 'Nobody gets "new member" emails yet. Set SUPERADMIN_EMAIL (and/or ADMIN_EMAIL), then restart.';
   $('#stats').innerHTML = box(s.users.pending, 'Waiting for verification') + box(s.users.approved, 'Verified members')
     + box((s.hires.accepted || 0) + (s.hires.completed || 0), 'Hangouts booked') + box(s.open_reports, 'Open reports');
 }
@@ -29,7 +33,7 @@ async function load() {
   const rows = await api(`/api/admin/users?status=${tab}&q=${encodeURIComponent($('#q').value.trim())}`);
   $('#list').innerHTML = rows.map((u) => `<div class="verify-row" data-id="${u.id}">
     <div><div class="small muted">Profile photo</div><div class="shot ph">${photoHtml(u)}</div></div>
-    <div><div class="small muted">Live selfie</div><div class="shot"><img src="/admin/selfie/${u.id}" alt="Selfie" style="transform:scaleX(-1)"></div>
+    <div><div class="small muted">Live selfie</div><div class="shot"><img src="/admin/selfie/${u.id}" alt="Selfie"></div>
       <div class="small" style="margin-top:6px">Asked to: <b>${esc(u.selfie_challenge)}</b></div></div>
     <div>
       <h3 style="margin:0">${esc(u.name)} <span class="tag">${esc(cfg.genders[u.gender])}, ${u.age}</span></h3>
@@ -75,5 +79,10 @@ $('#list').addEventListener('click', async (e) => {
 $$('#tabs [data-s]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.s; load(); }));
 let t;
 $('#q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
+$('#test-mail').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#mail-err').textContent = '';
+  try { await api('/api/admin/test-email', { method: 'POST', body: { to: e.target.to.value } }); toast('Sent! Check that inbox (and spam) 📬'); } catch (err) { $('#mail-err').textContent = err.message; }
+});
 stats();
 load();

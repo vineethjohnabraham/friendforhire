@@ -12,6 +12,12 @@
 <main class="wrap" style="padding:30px 0">
   <h1>Admin <span class="pink">HQ</span> 🛡️</h1>
   <div class="grid4" id="stats"></div>
+  <div class="card" id="mail-card" style="margin-top:16px">
+    <b>📧 Email</b> <span id="mail-status" class="small"></span>
+    <div class="small muted" id="mail-notify" style="margin:4px 0 10px"></div>
+    <form id="test-mail" style="display:flex;gap:8px;flex-wrap:wrap"><input name="to" type="email" placeholder="Send a test email to…" style="flex:1;min-width:220px"><button class="btn small">Send test email</button></form>
+    <p class="field-error" id="mail-err"></p>
+  </div>
   <div class="tabs" id="tabs">
     <button class="btn small" data-s="pending">To verify</button>
     <button class="btn small dark" data-s="approved">Verified</button>

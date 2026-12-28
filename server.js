@@ -11,7 +11,7 @@ import compression from 'compression';
 import bcrypt from 'bcryptjs';
 import { initDb, one, all, run, uploadDir, privateDir, dialect, isDuplicate, duplicateField } from './db.js';
 import { DbStore, sessionSecret } from './session-store.js';
-import { layout, sendLater, smtpEnabled, readOutbox, esc } from './mailer.js';
+import { layout, sendLater, sendMail, smtpEnabled, readOutbox, esc, mailStatus } from './mailer.js';
 import * as V from './validate.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -22,6 +22,8 @@ const FEE = Number(process.env.JOINING_FEE) || 499;
 const OFFER_ENDS = process.env.OFFER_ENDS || '2027-01-31';
 const ADMIN_EMAILS = (process.env.ADMIN_EMAIL || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
 const PUBLIC = path.join(HERE, 'public');
+// Who gets "someone joined, please verify" emails: SUPERADMIN_EMAIL plus everyone in ADMIN_EMAIL.
+const NOTIFY_EMAILS = [...new Set([...ADMIN_EMAILS, ...(process.env.SUPERADMIN_EMAIL || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean)])];
 
 const offerActive = () => Date.now() <= new Date(`${OFFER_ENDS}T23:59:59+05:30`).getTime();
 
@@ -68,6 +70,7 @@ app.use(session({
 // Registration and photo changes carry images, so they get a bigger body limit.
 app.use(['/api/register', '/api/me/photo'], express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '50kb' }));
+app.use('/review', express.urlencoded({ extended: false, limit: '10kb' }));
 
 // Changes must come as JSON from our own pages (blocks cross-site form posts).
 app.use('/api', (req, res, next) => {
@@ -164,7 +167,7 @@ async function sendVerify(u) {
 }
 
 function notifyAdmins(subject, intro, url = `${APP_URL}/admin`) {
-  for (const to of ADMIN_EMAILS) sendLater({ to, subject, ...layout({ heading: subject, intro, button: 'Open admin', url }) });
+  for (const to of NOTIFY_EMAILS) sendLater({ to, subject, ...layout({ heading: subject, intro, button: 'Open admin', url }) });
 }
 
 /** What other members may see about someone. Never the email, phone, date of birth or social links. */
@@ -299,7 +302,7 @@ app.post('/api/register', limit('register', 5, 60), wrap(async (req, res) => {
     await new Promise((ok, fail) => req.session.regenerate((e) => (e ? fail(e) : ok())));
     req.session.userId = u.id;
     await sendVerify(u);
-    notifyAdmins('New member to verify', `${u.name} (${V.GENDERS[u.gender]}, ${V.age(u.dob)}) just signed up. Check their selfie against their photo and socials.`);
+    notifyNewMember(u, 'New member to verify');
     res.json({ ok: true });
   } catch (e) {
     if (e instanceof V.Invalid) return res.status(400).json({ error: e.message, field: e.field });
@@ -409,7 +412,7 @@ app.post('/api/me/photo', limit('photo', 10, 60), auth, wrap(async (req, res) =>
   if (req.user.photo) fs.rmSync(path.join(uploadDir, path.basename(req.user.photo)), { force: true });
   const recheck = req.user.status === 'approved' || req.user.status === 'rejected';
   await run(`UPDATE users SET photo = ?${recheck ? ", status = 'pending', status_note = 'New photo — checking it again'" : ''} WHERE id = ?`, file, req.user.id);
-  if (recheck) notifyAdmins('Photo changed — verify again', `${req.user.name} uploaded a new profile photo.`);
+  if (recheck) notifyNewMember(await one('SELECT * FROM users WHERE id = ?', req.user.id), 'Photo changed — verify again');
   res.json(ownProfile(await one('SELECT * FROM users WHERE id = ?', req.user.id), req));
 }));
 
@@ -591,6 +594,8 @@ app.get('/api/admin/stats', adminOnly, wrap(async (req, res) => {
     users: Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])),
     hires: Object.fromEntries(hires.map((r) => [r.status, Number(r.n)])),
     open_reports: Number(reports.n),
+    mail: mailStatus,
+    notify: NOTIFY_EMAILS,
   });
 }));
 
@@ -619,8 +624,13 @@ app.get('/admin/selfie/:id', adminOnly, wrap(async (req, res) => {
 app.post('/api/admin/users/:id/:action', adminOnly, wrap(async (req, res) => {
   const u = await one('SELECT * FROM users WHERE id = ?', Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: 'Not found' });
-  const note = String(req.body?.note || '').trim().slice(0, 300);
-  const a = req.params.action;
+  const err = await adminAction(u, req.params.action, String(req.body?.note || '').trim().slice(0, 300));
+  if (err) return res.status(400).json({ error: err });
+  res.json({ ok: true });
+}));
+
+/** Approve, reject, ban… Returns an error message, or '' when done. */
+async function adminAction(u, a, note) {
   if (a === 'approve') {
     await run("UPDATE users SET status = 'approved', status_note = '' WHERE id = ?", u.id);
     sendLater({ to: u.email, subject: "You're verified! Welcome to FriendsForHire 💖", ...layout({
@@ -630,7 +640,7 @@ app.post('/api/admin/users/:id/:action', adminOnly, wrap(async (req, res) => {
       outro: 'Remember: strictly platonic, public places only, and report anything that feels off.',
     }) });
   } else if (a === 'reject') {
-    if (!note) return res.status(400).json({ error: 'Write the reason, so they know what to fix' });
+    if (!note) return 'Write the reason, so they know what to fix';
     await run("UPDATE users SET status = 'rejected', status_note = ? WHERE id = ?", note, u.id);
     sendLater({ to: u.email, subject: 'We could not verify your FriendsForHire profile', ...layout({
       heading: 'We need a little more from you', intro: `We couldn't verify your profile yet.\n\nReason: ${note}`,
@@ -648,10 +658,10 @@ app.post('/api/admin/users/:id/:action', adminOnly, wrap(async (req, res) => {
   } else if (a === 'waive-fee') {
     await run("UPDATE users SET fee_status = 'waived' WHERE id = ?", u.id);
   } else {
-    return res.status(404).json({ error: 'Unknown action' });
+    return 'Unknown action';
   }
-  res.json({ ok: true });
-}));
+  return '';
+}
 
 app.get('/api/admin/reports', adminOnly, wrap(async (req, res) => {
   const rows = await all(`SELECT r.*, a.name AS reporter_name, a.email AS reporter_email, t.name AS target_name, t.email AS target_email, t.status AS target_status
@@ -663,6 +673,125 @@ app.get('/api/admin/reports', adminOnly, wrap(async (req, res) => {
 app.post('/api/admin/reports/:id/close', adminOnly, wrap(async (req, res) => {
   await run("UPDATE reports SET status = 'closed' WHERE id = ?", Number(req.params.id) || 0);
   res.json({ ok: true });
+}));
+
+// ---------------------------------------------------------------- review from email
+// The "new member" email carries a signed link, valid 14 days, that opens a review page for
+// that one member without logging in. Opening it changes nothing (mail scanners open links);
+// only pressing Approve / Reject on the page does.
+const REVIEW_SECRET = sessionSecret();
+const reviewSig = (id, exp) => crypto.createHmac('sha256', REVIEW_SECRET).update(`review:${id}:${exp}`).digest('hex').slice(0, 40);
+function reviewUrl(id) {
+  const exp = Date.now() + 14 * 864e5;
+  return `${APP_URL}/review/${id}?exp=${exp}&sig=${reviewSig(id, exp)}`;
+}
+function reviewOk(req) {
+  const id = Number(req.params.id) || 0;
+  const exp = Number(req.query.exp || req.body?.exp) || 0;
+  const sig = String(req.query.sig || req.body?.sig || '');
+  const want = reviewSig(id, exp);
+  return exp > Date.now() && sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want)) ? id : 0;
+}
+
+function notifyNewMember(u, subject) {
+  if (!NOTIFY_EMAILS.length) return;
+  const attachments = [];
+  if (u.photo && !u.photo.startsWith('https://')) attachments.push({ filename: 'profile-photo.jpg', path: path.join(uploadDir, path.basename(u.photo)), cid: 'photo@ffh' });
+  if (u.selfie) attachments.push({ filename: 'live-selfie.jpg', path: path.join(privateDir, path.basename(u.selfie)), cid: 'selfie@ffh' });
+  const cell = (cid, label) => `<td width="50%" style="padding:4px;vertical-align:top"><div style="font-size:12px;color:#9a9aad;margin-bottom:4px">${label}</div><img src="cid:${cid}" width="240" style="width:100%;max-width:240px;border-radius:14px;border:2px solid #ff2d95;display:block"></td>`;
+  const row = (k, v) => v ? `<tr><td style="color:#9a9aad;padding:3px 10px 3px 0;font-size:14px;white-space:nowrap">${k}</td><td style="font-size:14px;color:#fff">${v}</td></tr>` : '';
+  const where = u.residency === 'visiting' ? `Visiting from ${esc(u.home_city)} · ${esc(u.visit_from)} to ${esc(u.visit_to)}` : `Lives in Bengaluru (${esc(u.locality)}) · from ${esc(u.home_city)}`;
+  const extra = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px"><tr>${cell('photo@ffh', 'Profile photo')}${cell('selfie@ffh', `Live selfie — asked to: ${esc(u.selfie_challenge)}`)}</tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px">
+${row('Name', esc(u.name))}${row('Gender, age', `${esc(V.GENDERS[u.gender])}, ${V.age(u.dob)} (DOB ${esc(u.dob)})`)}${row('Email', `${esc(u.email)} ${u.email_verified ? '✅ confirmed' : '⏳ not confirmed yet'}`)}
+${row('Mobile', esc(u.phone))}${row('Where', where)}
+${row('LinkedIn', u.linkedin ? `<a href="${esc(u.linkedin)}" style="color:#ff7ac0">${esc(u.linkedin)}</a>` : '')}
+${row('Instagram', u.instagram ? `<a href="https://www.instagram.com/${esc(u.instagram)}/" style="color:#ff7ac0">@${esc(u.instagram)}</a>` : '')}
+${row('Wants to', u.is_friend ? `be hired at ₹${u.rate}/hr · ${esc(String(u.activities || '').split('|').join(', '))}` : 'only hire friends')}
+${row('Tagline', esc(u.tagline))}</table>`;
+  for (const to of NOTIFY_EMAILS) {
+    sendLater({
+      to,
+      subject: `${subject}: ${u.name}`,
+      attachments,
+      ...layout({
+        heading: `${subject} 🕵️`,
+        intro: 'Check that the live selfie (with the requested pose) is the same person as the profile photo and their LinkedIn / Instagram. Then approve or reject with one click.',
+        extra,
+        button: 'Review & approve',
+        url: reviewUrl(u.id),
+        outro: 'The review link works for 14 days and only for this member. Opening it changes nothing until you press a button.',
+      }),
+    });
+  }
+}
+
+function reviewPage(res, body, status = 200) {
+  res.status(status).set('Cache-Control', 'private, no-store').set('X-Robots-Tag', 'noindex').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review member · FriendsForHire</title>
+<link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap" style="max-width:860px;padding:30px 0">
+<a class="logo" href="/">friends<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
+}
+
+app.get('/review/:id/selfie', wrap(async (req, res) => {
+  const id = reviewOk(req);
+  if (!id) return res.status(403).end();
+  const u = await one('SELECT selfie FROM users WHERE id = ?', id);
+  if (!u?.selfie) return res.status(404).end();
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(path.join(privateDir, path.basename(u.selfie)));
+}));
+
+app.get('/review/:id', wrap(async (req, res) => {
+  const id = reviewOk(req);
+  if (!id) return reviewPage(res, '<h1 style="margin-top:30px">This review link has expired</h1><p class="muted">Open <a href="/admin">the admin page</a> instead.</p>', 403);
+  const u = await one('SELECT * FROM users WHERE id = ?', id);
+  if (!u) return reviewPage(res, '<h1 style="margin-top:30px">Member not found</h1>', 404);
+  const p = publicProfile(u);
+  const q = `exp=${encodeURIComponent(req.query.exp)}&sig=${encodeURIComponent(req.query.sig)}`;
+  const hidden = `<input type="hidden" name="exp" value="${esc(req.query.exp)}"><input type="hidden" name="sig" value="${esc(req.query.sig)}">`;
+  const done = req.query.done ? `<div class="card" style="border-color:var(--ok);margin:16px 0">✅ ${esc(req.query.done)}</div>` : '';
+  reviewPage(res, `${done}
+  <h1 style="margin:24px 0 6px">${esc(u.name)} <span class="status-pill ${esc(u.status)}">${esc(u.status)}</span></h1>
+  <p class="muted">${esc(V.GENDERS[u.gender])}, ${V.age(u.dob)} · ${esc(u.email)} ${u.email_verified ? '✅' : '(email not confirmed yet)'} · 📱 ${esc(u.phone)}<br>${u.residency === 'visiting' ? `✈️ Visiting from ${esc(u.home_city)}, ${esc(u.visit_from)} → ${esc(u.visit_to)}` : `🏠 Bengaluru local · ${esc(u.locality)} · from ${esc(u.home_city)}`}</p>
+  <div class="row" style="margin:18px 0">
+    <div><div class="small muted">Profile photo</div><div class="ph" style="border-radius:18px;border:2px solid var(--pink)">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : ''}</div></div>
+    <div><div class="small muted">Live selfie — asked to: <b>${esc(u.selfie_challenge)}</b></div><div class="ph" style="border-radius:18px;border:2px solid var(--pink)"><img src="/review/${u.id}/selfie?${q}" alt=""></div></div>
+  </div>
+  <p>${u.linkedin ? `<a class="btn small dark" href="${esc(u.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ''} ${u.instagram ? `<a class="btn small dark" href="https://www.instagram.com/${esc(u.instagram)}/" target="_blank" rel="noopener noreferrer">@${esc(u.instagram)} ↗</a>` : ''}</p>
+  <div class="card" style="margin:14px 0"><b>${esc(u.tagline)}</b><p class="muted" style="white-space:pre-line">${esc(u.bio)}</p>
+    <div class="small">${u.is_friend ? `Wants to be hired at ₹${u.rate}/hr · ${esc(p.activities.join(', '))}` : 'Only hiring friends'}</div></div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:20px">
+    <form method="post" action="/review/${u.id}">${hidden}<input type="hidden" name="action" value="approve"><button class="btn ok" ${u.status === 'approved' ? 'disabled' : ''}>✓ Approve ${esc(firstName(u.name))}</button></form>
+    <form method="post" action="/review/${u.id}" style="flex:1;min-width:260px;display:flex;gap:8px">${hidden}<input type="hidden" name="action" value="reject">
+      <input name="note" required maxlength="300" placeholder="Reason to reject (emailed to them)"><button class="btn danger">Reject</button></form>
+  </div>
+  <p class="small muted" style="margin-top:24px">More options (ban, fees, reports) are on <a href="/admin">the admin page</a>.</p>`);
+}));
+
+app.post('/review/:id', limit('review', 60, 10), wrap(async (req, res) => {
+  const id = reviewOk(req);
+  if (!id) return reviewPage(res, '<h1 style="margin-top:30px">This review link has expired</h1>', 403);
+  const u = await one('SELECT * FROM users WHERE id = ?', id);
+  const action = req.body?.action === 'reject' ? 'reject' : req.body?.action === 'approve' ? 'approve' : '';
+  if (!u || !action) return reviewPage(res, '<h1 style="margin-top:30px">Nothing to do</h1>', 400);
+  if (u.status === 'banned') return reviewPage(res, '<h1 style="margin-top:30px">This member is banned</h1><p>Use the admin page.</p>', 409);
+  const err = await adminAction(u, action, String(req.body?.note || '').trim().slice(0, 300));
+  if (err) return reviewPage(res, `<h1 style="margin-top:30px">${esc(err)}</h1><p><a href="javascript:history.back()">Go back</a></p>`, 400);
+  const msg = action === 'approve' ? `${firstName(u.name)} is approved and has been emailed.` : `${firstName(u.name)} was rejected and told why.`;
+  res.redirect(303, `/review/${id}?exp=${encodeURIComponent(req.body.exp)}&sig=${encodeURIComponent(req.body.sig)}&done=${encodeURIComponent(msg)}`);
+}));
+
+// Sends a test email right now and reports the exact error, to sort out mail settings.
+app.post('/api/admin/test-email', adminOnly, wrap(async (req, res) => {
+  const to = String(req.body?.to || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return res.status(400).json({ error: 'Enter an email address' });
+  if (!smtpEnabled) return res.status(400).json({ error: 'SMTP_HOST is not set, so no email can be sent. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart.' });
+  try {
+    await sendMail({ to, subject: 'Test email from FriendsForHire ✅', ...layout({ heading: 'Email works! 🎉', intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: 'Open admin', url: `${APP_URL}/admin` }) });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(502).json({ error: `Sending failed: ${e.code || ''} ${e.response || e.message}` });
+  }
 }));
 
 // ---------------------------------------------------------------- dev mailbox
