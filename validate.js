@@ -144,7 +144,7 @@ export function text(v, field, max, { required = false, min = 0 } = {}) {
   if (required && t.length < Math.max(min, 1)) throw new Invalid(field, min > 1 ? `Write at least ${min} characters` : 'This is required');
   if (t.length > max) throw new Invalid(field, `Keep it under ${max} characters`);
   const bad = nonPlatonic(t);
-  if (bad) throw new Invalid(field, `“${bad}” isn't allowed. FriendsForHire is strictly platonic.`);
+  if (bad) throw new Invalid(field, `“${bad}” isn't allowed. FriendForHire is strictly platonic.`);
   return t;
 }
 

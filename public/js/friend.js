@@ -9,7 +9,7 @@ try {
   $('#profile').innerHTML = '<div class="center-page"><h1>This friend isn\'t available 😢</h1><a class="btn" href="/browse">Browse other friends</a></div>';
   throw new Error('not found');
 }
-document.title = `${f.first_name}, ${f.age} · FriendsForHire.in`;
+document.title = `${f.first_name}, ${f.age} · FriendForHire.in`;
 const v = f.verified;
 const tick = (ok, label) => `<div class="${ok ? 'y' : 'n'}">${ok ? '✅' : '◻️'} ${label}</div>`;
 $('#profile').innerHTML = `<div class="profile">

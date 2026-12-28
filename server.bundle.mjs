@@ -62101,14 +62101,14 @@ import fs4 from "node:fs";
 import path4 from "node:path";
 import crypto3 from "node:crypto";
 var outboxDir = path4.join(dataDir, "outbox");
-var FROM = process.env.MAIL_FROM || "FriendsForHire <hello@friendsforhire.in>";
+var FROM = process.env.MAIL_FROM || "FriendForHire <hello@friendforhire.in>";
 var smtpEnabled = Boolean(process.env.SMTP_HOST);
-var mailStatus = { enabled: smtpEnabled, host: process.env.SMTP_HOST || "", port: Number(process.env.SMTP_PORT) || 465, user: process.env.SMTP_USER || "hello@friendsforhire.in", from: FROM, check: smtpEnabled ? "checking\u2026" : "SMTP_HOST is not set, so emails are NOT sent (they are only saved to data/outbox)" };
+var mailStatus = { enabled: smtpEnabled, host: process.env.SMTP_HOST || "", port: Number(process.env.SMTP_PORT) || 465, user: process.env.SMTP_USER || "hello@friendforhire.in", from: FROM, check: smtpEnabled ? "checking\u2026" : "SMTP_HOST is not set, so emails are NOT sent (they are only saved to data/outbox)" };
 var transport = smtpEnabled ? import_nodemailer.default.createTransport({
   host: process.env.SMTP_HOST,
   port: Number(process.env.SMTP_PORT) || 465,
   secure: process.env.SMTP_SECURE === "true" || (Number(process.env.SMTP_PORT) || 465) === 465,
-  auth: { user: process.env.SMTP_USER || "hello@friendsforhire.in", pass: process.env.SMTP_PASS }
+  auth: { user: process.env.SMTP_USER || "hello@friendforhire.in", pass: process.env.SMTP_PASS }
 }) : null;
 function mailLog(line) {
   try {
@@ -62124,7 +62124,7 @@ function layout({ heading, intro, button, url, outro = "", extra = "" }) {
   const html = `<!doctype html><html><body style="margin:0;background:#0a0a0f;font-family:Helvetica,Arial,sans-serif;color:#fff">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#14141c;border:1px solid #ff2d95;border-radius:24px;overflow:hidden">
-<tr><td style="padding:22px 28px 0;font:800 22px Helvetica,Arial,sans-serif;letter-spacing:-0.5px">friends<span style="color:#ff2d95">for</span>hire<span style="color:#ff7ac0;font-size:14px">.in</span> \u{1F496}</td></tr>
+<tr><td style="padding:22px 28px 0;font:800 22px Helvetica,Arial,sans-serif;letter-spacing:-0.5px">friend<span style="color:#ff2d95">for</span>hire<span style="color:#ff7ac0;font-size:14px">.in</span> \u{1F496}</td></tr>
 <tr><td style="padding:20px 28px 8px">
 <h1 style="margin:0 0 12px;font:800 28px/1.15 Helvetica,Arial,sans-serif;color:#fff">${esc(heading)}</h1>
 <p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#d6d6e0">${esc(intro).replace(/\n/g, "<br>")}</p>
@@ -62133,7 +62133,7 @@ ${url ? `<a href="${esc(url)}" style="display:inline-block;background:#ff2d95;co
 <p style="margin:20px 0 0;font-size:12px;color:#9a9aad">Or paste this link: <a href="${esc(url)}" style="color:#ff7ac0;word-break:break-all">${esc(url)}</a></p>` : ""}
 ${outro ? `<p style="margin:20px 0 24px;font-size:14px;color:#9a9aad;line-height:1.6">${esc(outro).replace(/\n/g, "<br>")}</p>` : '<div style="height:20px"></div>'}
 </td></tr>
-<tr><td style="background:#0f0f16;padding:14px 28px;font-size:12px;color:#7d7d92">FriendsForHire.in \xB7 Strictly platonic friendship, Bengaluru. Never share money in advance, always meet in public places.</td></tr>
+<tr><td style="background:#0f0f16;padding:14px 28px;font-size:12px;color:#7d7d92">FriendForHire.in \xB7 Strictly platonic friendship, Bengaluru. Never share money in advance, always meet in public places.</td></tr>
 </table></td></tr></table></body></html>`;
   const text2 = `${heading}
 
@@ -62143,7 +62143,7 @@ ${url ? `${button}: ${url}
 
 ` : ""}${outro}
 
--- FriendsForHire.in`;
+-- FriendForHire.in`;
   return { html, text: text2 };
 }
 async function sendMail({ to, subject, html, text: text2, attachments }) {
@@ -62418,7 +62418,7 @@ function text(v, field, max, { required = false, min = 0 } = {}) {
   if (required && t.length < Math.max(min, 1)) throw new Invalid(field, min > 1 ? `Write at least ${min} characters` : "This is required");
   if (t.length > max) throw new Invalid(field, `Keep it under ${max} characters`);
   const bad = nonPlatonic(t);
-  if (bad) throw new Invalid(field, `\u201C${bad}\u201D isn't allowed. FriendsForHire is strictly platonic.`);
+  if (bad) throw new Invalid(field, `\u201C${bad}\u201D isn't allowed. FriendForHire is strictly platonic.`);
   return t;
 }
 function activities(v) {
@@ -62514,7 +62514,7 @@ Check DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, and that the user is added to t
   }
   console.error(why);
   const down = (0, import_express.default)();
-  down.use((req, res) => res.status(503).send(`<!doctype html><meta charset="utf-8"><title>FriendsForHire</title><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h1 style="color:#ff2d95">We'll be right back \u{1F496}</h1><p>FriendsForHire is getting ready. Please try again in a few minutes.</p></div>`));
+  down.use((req, res) => res.status(503).send(`<!doctype html><meta charset="utf-8"><title>FriendForHire</title><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h1 style="color:#ff2d95">We'll be right back \u{1F496}</h1><p>FriendForHire is getting ready. Please try again in a few minutes.</p></div>`));
   down.listen(Number(process.env.PORT) || 3e3);
   await new Promise(() => {
   });
@@ -62623,7 +62623,7 @@ async function sendVerify(u) {
   const t = await makeToken(u.id, "verify", 48);
   sendLater({
     to: u.email,
-    subject: "Confirm your email for FriendsForHire \u{1F496}",
+    subject: "Confirm your email for FriendForHire \u{1F496}",
     ...layout({
       heading: `Hey ${firstName(u.name)}, you're almost in!`,
       intro: "Tap below to confirm your email. After that our team checks your selfie against your profile photo and socials, usually within 24 hours.",
@@ -62828,7 +62828,7 @@ app.post("/api/forgot", limit("forgot", 5, 60), wrap(async (req, res) => {
     const t = await makeToken(u.id, "reset", 2);
     sendLater({
       to: u.email,
-      subject: "Reset your FriendsForHire password",
+      subject: "Reset your FriendForHire password",
       ...layout({ heading: "Forgot your password?", intro: "No stress. Tap below to choose a new one. The link works for 2 hours.", button: "Choose a new password", url: `${APP_URL}/reset?t=${t}`, outro: "If you didn't ask for this, ignore this email. Your password stays the same." })
     });
   }
@@ -63038,7 +63038,7 @@ app.post("/api/hires/:id/:action", auth, wrap(async (req, res, next) => {
       ...layout({
         heading: `${firstName(me.name)} ${words}`,
         intro: `${h.activity} \xB7 ${prettyDate(h.date)} at ${h.start_time} \xB7 ${h.place}`,
-        button: "Open FriendsForHire",
+        button: "Open FriendForHire",
         url: `${APP_URL}/me#hires`,
         outro: t.to === "accepted" ? "Chat in the app to plan. Keep it public, keep it platonic, and never pay anything outside the agreed amount." : ""
       })
@@ -63137,7 +63137,7 @@ app.post("/api/admin/users/:id/:action", adminOnly, wrap(async (req, res) => {
 async function adminAction(u, a, note) {
   if (a === "approve") {
     await run("UPDATE users SET status = 'approved', status_note = '' WHERE id = ?", u.id);
-    sendLater({ to: u.email, subject: "You're verified! Welcome to FriendsForHire \u{1F496}", ...layout({
+    sendLater({ to: u.email, subject: "You're verified! Welcome to FriendForHire \u{1F496}", ...layout({
       heading: `You're in, ${firstName(u.name)}! \u2705`,
       intro: `Your selfie matched your profile and you now have the verified badge.${u.is_friend ? " Your profile is live, so people can hire you as a friend." : ""}${feeOk(u) ? "" : `
 
@@ -63149,7 +63149,7 @@ One last step: your joining fee of \u20B9${FEE} is due before you can hire or be
   } else if (a === "reject") {
     if (!note) return "Write the reason, so they know what to fix";
     await run("UPDATE users SET status = 'rejected', status_note = ? WHERE id = ?", note, u.id);
-    sendLater({ to: u.email, subject: "We could not verify your FriendsForHire profile", ...layout({
+    sendLater({ to: u.email, subject: "We could not verify your FriendForHire profile", ...layout({
       heading: "We need a little more from you",
       intro: `We couldn't verify your profile yet.
 
@@ -63232,9 +63232,9 @@ ${row("Tagline", esc(u.tagline))}</table>`;
   }
 }
 function reviewPage(res, body, status = 200) {
-  res.status(status).set("Cache-Control", "private, no-store").set("X-Robots-Tag", "noindex").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review member \xB7 FriendsForHire</title>
+  res.status(status).set("Cache-Control", "private, no-store").set("X-Robots-Tag", "noindex").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review member \xB7 FriendForHire</title>
 <link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap" style="max-width:860px;padding:30px 0">
-<a class="logo" href="/">friends<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
+<a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
 }
 app.get("/review/:id/selfie", wrap(async (req, res) => {
   const id = reviewOk(req);
@@ -63287,7 +63287,7 @@ app.post("/api/admin/test-email", adminOnly, wrap(async (req, res) => {
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return res.status(400).json({ error: "Enter an email address" });
   if (!smtpEnabled) return res.status(400).json({ error: "SMTP_HOST is not set, so no email can be sent. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart." });
   try {
-    await sendMail({ to, subject: "Test email from FriendsForHire \u2705", ...layout({ heading: "Email works! \u{1F389}", intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: "Open admin", url: `${APP_URL}/admin` }) });
+    await sendMail({ to, subject: "Test email from FriendForHire \u2705", ...layout({ heading: "Email works! \u{1F389}", intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: "Open admin", url: `${APP_URL}/admin` }) });
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: `Sending failed: ${e.code || ""} ${e.response || e.message}` });
@@ -63298,7 +63298,7 @@ if (!smtpEnabled && !PROD) {
     const mails = readOutbox();
     res.set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; img-src * data:; frame-src 'self'");
     res.send(`<!doctype html><meta charset="utf-8"><title>Dev outbox</title><body style="font-family:sans-serif;background:#111;color:#eee;padding:20px">
-      <h1>Dev outbox <small style="color:#888">(emails that would be sent from hello@friendsforhire.in)</small></h1>
+      <h1>Dev outbox <small style="color:#888">(emails that would be sent from hello@friendforhire.in)</small></h1>
       ${mails.map((m, i) => `<details ${i ? "" : "open"} style="margin:10px 0;background:#1b1b24;padding:10px;border-radius:10px"><summary><b>${esc(m.subject)}</b> \u2192 ${esc(m.to)} <small>${esc(m.at)}</small></summary>
       <iframe sandbox srcdoc="${esc(m.html)}" style="width:100%;height:520px;border:0;margin-top:10px"></iframe></details>`).join("") || "<p>No emails yet.</p>"}`);
   });
@@ -63313,7 +63313,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Something went wrong on our side. Try again." });
 });
 app.listen(PORT, () => {
-  console.log(`FriendsForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ", SMTP on" : ", emails \u2192 /dev/outbox"})`);
+  console.log(`FriendForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ", SMTP on" : ", emails \u2192 /dev/outbox"})`);
 });
 async function seedDemo() {
   if (process.env.SEED_DEMO !== "true") return;
@@ -63348,7 +63348,7 @@ async function seedDemo() {
       `INSERT INTO users (email, password_hash, name, gender, dob, phone, photo, locality, residency, home_city, visit_from, visit_to, tagline, bio, languages, activities, rate,
       is_friend, email_verified, status, fee_status, is_demo, last_seen, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'approved', 'waived', 1, ?, ?)`,
-      `demo+${i}@friendsforhire.in`,
+      `demo+${i}@friendforhire.in`,
       hash2,
       name2,
       gender2,

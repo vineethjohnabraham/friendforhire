@@ -1,4 +1,4 @@
-// FriendsForHire.in — hire a friend in Bengaluru. Strictly platonic.
+// FriendForHire.in — hire a friend in Bengaluru. Strictly platonic.
 import './env.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +34,7 @@ try {
   try { fs.appendFileSync(path.join(HERE, 'startup-error.log'), `[${new Date().toISOString()}] ${why}\n\n`); } catch { /* ignore */ }
   console.error(why);
   const down = express();
-  down.use((req, res) => res.status(503).send('<!doctype html><meta charset="utf-8"><title>FriendsForHire</title><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h1 style="color:#ff2d95">We\'ll be right back 💖</h1><p>FriendsForHire is getting ready. Please try again in a few minutes.</p></div>'));
+  down.use((req, res) => res.status(503).send('<!doctype html><meta charset="utf-8"><title>FriendForHire</title><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h1 style="color:#ff2d95">We\'ll be right back 💖</h1><p>FriendForHire is getting ready. Please try again in a few minutes.</p></div>'));
   down.listen(Number(process.env.PORT) || 3000);
   await new Promise(() => {}); // keep the maintenance page running; fix .env and restart
 }
@@ -155,7 +155,7 @@ async function sendVerify(u) {
   const t = await makeToken(u.id, 'verify', 48);
   sendLater({
     to: u.email,
-    subject: 'Confirm your email for FriendsForHire 💖',
+    subject: 'Confirm your email for FriendForHire 💖',
     ...layout({
       heading: `Hey ${firstName(u.name)}, you're almost in!`,
       intro: 'Tap below to confirm your email. After that our team checks your selfie against your profile photo and socials, usually within 24 hours.',
@@ -359,7 +359,7 @@ app.post('/api/forgot', limit('forgot', 5, 60), wrap(async (req, res) => {
     const t = await makeToken(u.id, 'reset', 2);
     sendLater({
       to: u.email,
-      subject: 'Reset your FriendsForHire password',
+      subject: 'Reset your FriendForHire password',
       ...layout({ heading: 'Forgot your password?', intro: 'No stress. Tap below to choose a new one. The link works for 2 hours.', button: 'Choose a new password', url: `${APP_URL}/reset?t=${t}`, outro: "If you didn't ask for this, ignore this email. Your password stays the same." }),
     });
   }
@@ -541,7 +541,7 @@ app.post('/api/hires/:id/:action', auth, wrap(async (req, res, next) => {
       ...layout({
         heading: `${firstName(me.name)} ${words}`,
         intro: `${h.activity} · ${prettyDate(h.date)} at ${h.start_time} · ${h.place}`,
-        button: 'Open FriendsForHire',
+        button: 'Open FriendForHire',
         url: `${APP_URL}/me#hires`,
         outro: t.to === 'accepted' ? 'Chat in the app to plan. Keep it public, keep it platonic, and never pay anything outside the agreed amount.' : '',
       }),
@@ -633,7 +633,7 @@ app.post('/api/admin/users/:id/:action', adminOnly, wrap(async (req, res) => {
 async function adminAction(u, a, note) {
   if (a === 'approve') {
     await run("UPDATE users SET status = 'approved', status_note = '' WHERE id = ?", u.id);
-    sendLater({ to: u.email, subject: "You're verified! Welcome to FriendsForHire 💖", ...layout({
+    sendLater({ to: u.email, subject: "You're verified! Welcome to FriendForHire 💖", ...layout({
       heading: `You're in, ${firstName(u.name)}! ✅`,
       intro: `Your selfie matched your profile and you now have the verified badge.${u.is_friend ? ' Your profile is live, so people can hire you as a friend.' : ''}${feeOk(u) ? '' : `\n\nOne last step: your joining fee of ₹${FEE} is due before you can hire or be hired.`}`,
       button: 'Open my profile', url: `${APP_URL}/me`,
@@ -642,7 +642,7 @@ async function adminAction(u, a, note) {
   } else if (a === 'reject') {
     if (!note) return 'Write the reason, so they know what to fix';
     await run("UPDATE users SET status = 'rejected', status_note = ? WHERE id = ?", note, u.id);
-    sendLater({ to: u.email, subject: 'We could not verify your FriendsForHire profile', ...layout({
+    sendLater({ to: u.email, subject: 'We could not verify your FriendForHire profile', ...layout({
       heading: 'We need a little more from you', intro: `We couldn't verify your profile yet.\n\nReason: ${note}`,
       button: 'Fix my profile', url: `${APP_URL}/me`, outro: 'Reply to this email if you think we got it wrong.',
     }) });
@@ -727,9 +727,9 @@ ${row('Tagline', esc(u.tagline))}</table>`;
 }
 
 function reviewPage(res, body, status = 200) {
-  res.status(status).set('Cache-Control', 'private, no-store').set('X-Robots-Tag', 'noindex').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review member · FriendsForHire</title>
+  res.status(status).set('Cache-Control', 'private, no-store').set('X-Robots-Tag', 'noindex').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review member · FriendForHire</title>
 <link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap" style="max-width:860px;padding:30px 0">
-<a class="logo" href="/">friends<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
+<a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
 }
 
 app.get('/review/:id/selfie', wrap(async (req, res) => {
@@ -787,7 +787,7 @@ app.post('/api/admin/test-email', adminOnly, wrap(async (req, res) => {
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return res.status(400).json({ error: 'Enter an email address' });
   if (!smtpEnabled) return res.status(400).json({ error: 'SMTP_HOST is not set, so no email can be sent. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart.' });
   try {
-    await sendMail({ to, subject: 'Test email from FriendsForHire ✅', ...layout({ heading: 'Email works! 🎉', intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: 'Open admin', url: `${APP_URL}/admin` }) });
+    await sendMail({ to, subject: 'Test email from FriendForHire ✅', ...layout({ heading: 'Email works! 🎉', intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: 'Open admin', url: `${APP_URL}/admin` }) });
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: `Sending failed: ${e.code || ''} ${e.response || e.message}` });
@@ -800,7 +800,7 @@ if (!smtpEnabled && !PROD) {
     const mails = readOutbox();
     res.set('Content-Security-Policy', "default-src 'self'; style-src 'unsafe-inline'; img-src * data:; frame-src 'self'");
     res.send(`<!doctype html><meta charset="utf-8"><title>Dev outbox</title><body style="font-family:sans-serif;background:#111;color:#eee;padding:20px">
-      <h1>Dev outbox <small style="color:#888">(emails that would be sent from hello@friendsforhire.in)</small></h1>
+      <h1>Dev outbox <small style="color:#888">(emails that would be sent from hello@friendforhire.in)</small></h1>
       ${mails.map((m, i) => `<details ${i ? '' : 'open'} style="margin:10px 0;background:#1b1b24;padding:10px;border-radius:10px"><summary><b>${esc(m.subject)}</b> → ${esc(m.to)} <small>${esc(m.at)}</small></summary>
       <iframe sandbox srcdoc="${esc(m.html)}" style="width:100%;height:520px;border:0;margin-top:10px"></iframe></details>`).join('') || '<p>No emails yet.</p>'}`);
   });
@@ -819,7 +819,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`FriendsForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ', SMTP on' : ', emails → /dev/outbox'})`);
+  console.log(`FriendForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ', SMTP on' : ', emails → /dev/outbox'})`);
 });
 
 // ---------------------------------------------------------------- sample friends
@@ -858,7 +858,7 @@ async function seedDemo() {
     await run(`INSERT INTO users (email, password_hash, name, gender, dob, phone, photo, locality, residency, home_city, visit_from, visit_to, tagline, bio, languages, activities, rate,
       is_friend, email_verified, status, fee_status, is_demo, last_seen, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'approved', 'waived', 1, ?, ?)`,
-    `demo+${i}@friendsforhire.in`, hash, name, gender, `${1996 + (i % 8)}-0${1 + (i % 9)}-1${i % 9}`, `90000000${String(i).padStart(2, '0')}`, portrait,
+    `demo+${i}@friendforhire.in`, hash, name, gender, `${1996 + (i % 8)}-0${1 + (i % 9)}-1${i % 9}`, `90000000${String(i).padStart(2, '0')}`, portrait,
     locality, visiting ? 'visiting' : 'local', HOMES[i - 1], visiting ? today : null, visiting ? plus(i === 8 ? 10 : 21) : null, tagline, bio, languages, acts, rate, i % 3 ? now - i * 60e3 : now - 864e5, now - i * 864e5);
   }
   console.log(`Added ${people.length} sample friends (SEED_DEMO=true)`);

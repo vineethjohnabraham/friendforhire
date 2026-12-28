@@ -1,9 +1,9 @@
-# FriendsForHire.in
+# FriendForHire.in
 
 Hire a verified friend in Bengaluru, by the hour. Strictly platonic. For locals and people visiting Bengaluru.
 
 - Node.js 20.11+ · Express 5 · MySQL on rydelabs (cPanel), SQLite on your own computer
-- Emails from hello@friendsforhire.in (on your computer they appear at http://localhost:3000/dev/outbox)
+- Emails from hello@friendforhire.in (on your computer they appear at http://localhost:3000/dev/outbox)
 
 ## Run on your computer
 

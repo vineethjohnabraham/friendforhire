@@ -1,4 +1,4 @@
-# Put FriendsForHire live on cPanel (rydelabs.xyz → friendsforhire.in)
+# Put FriendForHire live on cPanel (rydelabs.xyz → friendforhire.in)
 
 Same steps as your other rydelabs apps. About 20 minutes.
 
@@ -14,8 +14,8 @@ You don't create tables by hand. The app creates `users`, `sessions`, `tokens`, 
 
 ## 2. Domain and HTTPS
 
-1. Point `friendsforhire.in` at this cPanel account (Addon Domain / Domains → Create).
-2. cPanel → **SSL/TLS Status** → tick `friendsforhire.in` and `www.friendsforhire.in` → **Run AutoSSL**.
+1. Point `friendforhire.in` at this cPanel account (Addon Domain / Domains → Create).
+2. cPanel → **SSL/TLS Status** → tick `friendforhire.in` and `www.friendforhire.in` → **Run AutoSSL**.
 
 ## 3. Upload
 
@@ -38,7 +38,7 @@ cPanel → **Setup Node.js App** → **Create Application**:
 | Node.js version | 22.x (or 20.11+) |
 | Application mode | Production |
 | Application root | `friendforhire_app` |
-| Application URL | `friendsforhire.in` |
+| Application URL | `friendforhire.in` |
 | Application startup file | `app.cjs` |
 
 ## 5. Settings
@@ -58,17 +58,17 @@ It prints `OK: tables ready in rydelabs35_friendforhire`.
 
 If the site shows an error, read `startup-error.log` or `stderr.log` in the app folder. `Access denied for user` means the DB user/password in `.env` is wrong or the user isn't added to the database.
 
-## 7. Email from hello@friendsforhire.in
+## 7. Email from hello@friendforhire.in
 
-1. cPanel → **Email Accounts** → **Create** `hello@friendsforhire.in`.
+1. cPanel → **Email Accounts** → **Create** `hello@friendforhire.in`.
 2. Put its password in `SMTP_PASS`, restart the app.
-3. cPanel → **Email Deliverability** → **Repair** for friendsforhire.in (SPF + DKIM, so mail doesn't land in spam).
+3. cPanel → **Email Deliverability** → **Repair** for friendforhire.in (SPF + DKIM, so mail doesn't land in spam).
 4. Every email sent or failed is noted in `data/mail.log`.
 
 ## 8. Go-live checks
 
-- [ ] https://friendsforhire.in loads with the padlock and the New Year offer bar.
-- [ ] Join with a real email: the confirmation mail arrives from hello@friendsforhire.in.
+- [ ] https://friendforhire.in loads with the padlock and the New Year offer bar.
+- [ ] Join with a real email: the confirmation mail arrives from hello@friendforhire.in.
 - [ ] The live selfie works on a phone (camera needs HTTPS).
 - [ ] Log in as the superadmin → **/admin** → approve the test member → approval email arrives.
 - [ ] From a second account, hire the first one → request email → accept → chat works.

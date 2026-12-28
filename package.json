@@ -1,7 +1,7 @@
 {
   "name": "friendsforhire",
   "version": "1.0.0",
-  "description": "friendsforhire.in — hire a friend in Bengaluru. Strictly platonic.",
+  "description": "friendforhire.in — hire a friend in Bengaluru. Strictly platonic.",
   "private": true,
   "type": "module",
   "main": "server.js",
