@@ -1,0 +1,79 @@
+import { $, $$, api, chrome, toast, photoHtml, esc, inr, whereLine } from './app.js';
+
+const cfg = await chrome();
+if (!cfg.me?.admin) { location.href = '/login?next=/admin'; throw new Error('admin only'); }
+let tab = 'pending';
+
+async function stats() {
+  const s = await api('/api/admin/stats');
+  const box = (n, l) => `<div class="card"><div style="font:900 30px var(--display);color:var(--pink)">${n || 0}</div>${l}</div>`;
+  $('#stats').innerHTML = box(s.users.pending, 'Waiting for verification') + box(s.users.approved, 'Verified members')
+    + box((s.hires.accepted || 0) + (s.hires.completed || 0), 'Hangouts booked') + box(s.open_reports, 'Open reports');
+}
+
+const ago = (t) => { const h = Math.round((Date.now() - t) / 3600e3); return h < 1 ? 'just now' : h < 48 ? `${h}h ago` : `${Math.round(h / 24)}d ago`; };
+
+async function load() {
+  $$('#tabs [data-s]').forEach((b) => b.classList.toggle('dark', b.dataset.s !== tab));
+  $('#howto').classList.toggle('hidden', tab !== 'pending');
+  if (tab === 'reports') {
+    const rows = await api('/api/admin/reports');
+    $('#list').innerHTML = rows.length ? `<table class="admin"><tr><th>When</th><th>Reported</th><th>By</th><th>Reason</th><th></th></tr>${rows.map((r) => `<tr>
+      <td>${ago(r.created_at)}</td><td><b>${esc(r.target_name)}</b><br><span class="small muted">${esc(r.target_email)} · ${esc(r.target_status)}</span></td>
+      <td>${esc(r.reporter_name)}<br><span class="small muted">${esc(r.reporter_email)}</span></td>
+      <td><b>${esc(r.reason)}</b><br>${esc(r.details)}</td>
+      <td><button class="btn small danger" data-ban="${r.target_id}">Ban</button> <button class="btn small dark" data-close="${r.id}">Close</button></td></tr>`).join('')}</table>`
+      : '<p class="muted">No open reports 🎉</p>';
+    return;
+  }
+  const rows = await api(`/api/admin/users?status=${tab}&q=${encodeURIComponent($('#q').value.trim())}`);
+  $('#list').innerHTML = rows.map((u) => `<div class="verify-row" data-id="${u.id}">
+    <div><div class="small muted">Profile photo</div><div class="shot ph">${photoHtml(u)}</div></div>
+    <div><div class="small muted">Live selfie</div><div class="shot"><img src="/admin/selfie/${u.id}" alt="Selfie" style="transform:scaleX(-1)"></div>
+      <div class="small" style="margin-top:6px">Asked to: <b>${esc(u.selfie_challenge)}</b></div></div>
+    <div>
+      <h3 style="margin:0">${esc(u.name)} <span class="tag">${esc(cfg.genders[u.gender])}, ${u.age}</span></h3>
+      <div class="small muted">${esc(u.email)} ${u.email_verified ? '✅' : '<b style="color:var(--warn)">email not confirmed</b>'} · 📱 ${esc(u.phone)} · DOB ${esc(u.dob)} · joined ${ago(u.created_at)}</div>
+      <div class="small" style="margin:6px 0">${whereLine(u)}</div>
+      <div style="margin:8px 0">${u.linkedin ? `<a class="btn small dark" href="${esc(u.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ''}
+        ${u.instagram ? `<a class="btn small dark" href="https://www.instagram.com/${esc(u.instagram)}/" target="_blank" rel="noopener noreferrer">@${esc(u.instagram)} ↗</a>` : ''}</div>
+      <div class="small">${u.is_friend ? `Wants to be hired at <b>${inr(u.rate)}/hr</b> · ${esc(u.activities.join(', '))}` : 'Only hiring'}</div>
+      ${u.tagline ? `<div class="small" style="margin-top:6px"><b>${esc(u.tagline)}</b></div>` : ''}
+      ${u.bio ? `<div class="small muted" style="margin-top:4px;white-space:pre-line">${esc(u.bio)}</div>` : ''}
+      <div class="small" style="margin-top:6px">Fee: <b>${esc(u.fee_status)}</b>${u.status_note ? ` · Note: ${esc(u.status_note)}` : ''}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
+        ${u.status !== 'approved' && u.status !== 'banned' ? '<button class="btn small ok" data-a="approve">✓ Approve</button>' : ''}
+        ${u.status === 'pending' || u.status === 'approved' ? '<button class="btn small dark" data-a="reject">Reject…</button>' : ''}
+        ${u.fee_status === 'due' ? '<button class="btn small dark" data-a="fee-paid">Mark fee paid</button><button class="btn small dark" data-a="waive-fee">Waive fee</button>' : ''}
+        ${u.status === 'banned' ? '<button class="btn small dark" data-a="unban">Unban</button>' : '<button class="btn small danger" data-a="ban">Ban</button>'}
+      </div>
+    </div></div>`).join('') || '<p class="muted">Nobody here.</p>';
+}
+
+$('#list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  try {
+    if (b.dataset.close) { await api(`/api/admin/reports/${b.dataset.close}/close`, { method: 'POST', body: {} }); }
+    else if (b.dataset.ban) {
+      const note = prompt('Why are you banning them?', 'Broke the platonic-only rules');
+      if (note === null) return;
+      await api(`/api/admin/users/${b.dataset.ban}/ban`, { method: 'POST', body: { note } });
+    } else {
+      const id = b.closest('[data-id]').dataset.id;
+      const a = b.dataset.a;
+      let note = '';
+      if (a === 'reject') { note = prompt('Reason (emailed to them), e.g. "Selfie does not match your photo" or "LinkedIn link does not show your name"'); if (!note) return; }
+      if (a === 'ban') { note = prompt('Why are you banning them?', 'Broke the platonic-only rules'); if (note === null) return; }
+      await api(`/api/admin/users/${id}/${a}`, { method: 'POST', body: { note } });
+    }
+    toast('Done ✓');
+    load();
+    stats();
+  } catch (err) { toast(err.message, true); }
+});
+$$('#tabs [data-s]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.s; load(); }));
+let t;
+$('#q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
+stats();
+load();

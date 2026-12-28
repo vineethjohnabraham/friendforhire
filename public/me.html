@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My profile · FriendsForHire.in</title>
+<meta name="theme-color" content="#07070b">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main class="wrap" style="padding:36px 0">
+  <div id="status"></div>
+  <div class="tabs" id="tabs">
+    <button class="btn small" data-tab="hires">My hangouts</button>
+    <button class="btn small dark" data-tab="edit">Edit profile</button>
+    <a class="btn small dark" href="/browse">Browse friends</a>
+    <button class="btn small dark" id="logout">Log out</button>
+  </div>
+  <section id="tab-hires"></section>
+  <section id="tab-edit" class="hidden">
+    <div class="card">
+      <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+        <div class="ph" style="width:120px;border-radius:50%;border:2px solid var(--pink)" id="my-photo"></div>
+        <label class="btn small ghost" style="margin:0">Change photo<input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp" hidden></label>
+        <span class="small muted">A new photo is checked against your selfie again before it goes live.</span>
+      </div>
+      <form id="edit" novalidate>
+        <div class="f"><label>I'm here to</label><div class="seg" id="role-seg"><button type="button" data-v="1">Hire &amp; get hired</button><button type="button" data-v="0">Only hire friends</button></div></div>
+        <div class="f"><label>Where are you?</label>
+        <div class="seg" id="res-seg"><button type="button" data-v="local" class="on">🏠 I live in Bengaluru</button><button type="button" data-v="visiting">✈️ I'm visiting Bengaluru</button></div>
+        <input type="hidden" name="residency" value="local"></div>
+      <div class="f"><label>Where are you from? <span class="hint">your hometown / home city</span></label><input name="home_city" maxlength="80" placeholder="e.g. Kochi, Kerala"></div>
+      <div class="visit-only hidden">
+        <div class="row">
+          <div class="f"><label>Arriving in Bengaluru</label><input type="date" name="visit_from"></div>
+          <div class="f"><label>Leaving Bengaluru</label><input type="date" name="visit_to"></div>
+        </div>
+        <p class="small muted">You'll show up in search only during these dates. Planning another trip later? Just update the dates on your profile.</p>
+      </div>
+      <div class="f"><label><span class="local-lbl">Your area in Bengaluru</span><span class="visit-lbl hidden">Where you'll stay in Bengaluru <span class="hint">(optional)</span></span></label><select name="locality"><option value="">Choose an area</option></select></div>
+        <div class="friend-only">
+          <div class="f"><label>Tagline</label><input name="tagline" maxlength="120"></div>
+          <div class="f"><label>About you</label><textarea name="bio" maxlength="1200"></textarea></div>
+          <div class="f"><label>Down for</label><div class="chips" id="act-chips"></div><input type="hidden" name="activities"></div>
+          <div class="row">
+            <div class="f"><label>Rate per hour (₹)</label><input name="rate" type="number" min="199" max="5000" step="50"></div>
+            <div class="f"><label>Languages</label><input name="languages" maxlength="200"></div>
+          </div>
+        </div>
+        <button class="btn" style="margin-top:20px">Save changes</button>
+      </form>
+    </div>
+  </section>
+</main>
+<script type="module" src="/js/me.js"></script>
+</body>
+</html>

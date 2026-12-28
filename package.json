@@ -1,0 +1,22 @@
+{
+  "name": "friendsforhire",
+  "version": "1.0.0",
+  "description": "friendsforhire.in — hire a friend in Bengaluru. Strictly platonic.",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:setup": "node scripts/db-setup.js"
+  },
+  "engines": { "node": ">=20.11" },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "compression": "^1.8.2",
+    "express": "^5.1.0",
+    "express-session": "^1.18.1",
+    "mysql2": "^3.26.0",
+    "nodemailer": "^7.0.13"
+  }
+}

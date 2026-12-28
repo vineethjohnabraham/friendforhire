@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join · FriendsForHire.in</title>
+<meta name="theme-color" content="#07070b">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main class="wizard">
+  <div class="progress" id="progress"></div>
+  <form id="join" novalidate>
+    <!-- 1 -->
+    <section class="step" data-step="1">
+      <h1>Let's get you <span class="pink">in</span> ✨</h1>
+      <p class="muted" id="fee-line"></p>
+      <div class="f"><label>Full name <span class="hint">as on your LinkedIn / Instagram</span></label><input name="name" autocomplete="name" maxlength="60"></div>
+      <div class="f"><label>Email</label><input name="email" type="email" autocomplete="email" maxlength="190"></div>
+      <div class="f"><label>Password <span class="hint">10+ characters, a number and a symbol</span></label><input name="password" type="password" autocomplete="new-password" maxlength="100"><div class="pw-meter"><div id="pw-bar"></div></div></div>
+      <div class="row">
+        <div class="f"><label>Mobile <span class="hint">Indian number</span></label><input name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="98xxxxxxxx" maxlength="14"></div>
+        <div class="f"><label>Date of birth <span class="hint">18+ only</span></label><input name="dob" type="date"></div>
+      </div>
+      <div class="f"><label>I am a</label><div class="chips" id="gender-chips"></div><input type="hidden" name="gender"></div>
+    </section>
+    <!-- 2 -->
+    <section class="step" data-step="2">
+      <h1>Prove you're <span class="pink">real</span> 🕵️</h1>
+      <p class="muted">Add at least one. Our team opens it to check it's really you. It's <b>never</b> shown to other members — they only see a "linked" tick.</p>
+      <div class="f"><label>LinkedIn profile</label><input name="linkedin" placeholder="linkedin.com/in/your-name" maxlength="200"></div>
+      <div class="f"><label>Instagram</label><input name="instagram" placeholder="@yourhandle" maxlength="120"></div>
+      <p class="small muted">Private or brand-new accounts may slow down verification. One social account can be linked to only one FriendsForHire profile.</p>
+    </section>
+    <!-- 3 -->
+    <section class="step" data-step="3">
+      <h1>Your <span class="pink">vibe</span> 💅</h1>
+      <div class="f"><label>I'm here to</label>
+        <div class="seg" id="role-seg"><button type="button" data-v="1" class="on">Hire &amp; get hired</button><button type="button" data-v="0">Only hire friends</button></div>
+      </div>
+      <div class="f"><label>Where are you?</label>
+        <div class="seg" id="res-seg"><button type="button" data-v="local" class="on">🏠 I live in Bengaluru</button><button type="button" data-v="visiting">✈️ I'm visiting Bengaluru</button></div>
+        <input type="hidden" name="residency" value="local"></div>
+      <div class="f"><label>Where are you from? <span class="hint">your hometown / home city</span></label><input name="home_city" maxlength="80" placeholder="e.g. Kochi, Kerala"></div>
+      <div class="visit-only hidden">
+        <div class="row">
+          <div class="f"><label>Arriving in Bengaluru</label><input type="date" name="visit_from"></div>
+          <div class="f"><label>Leaving Bengaluru</label><input type="date" name="visit_to"></div>
+        </div>
+        <p class="small muted">You'll show up in search only during these dates. Planning another trip later? Just update the dates on your profile.</p>
+      </div>
+      <div class="f"><label><span class="local-lbl">Your area in Bengaluru</span><span class="visit-lbl hidden">Where you'll stay in Bengaluru <span class="hint">(optional)</span></span></label><select name="locality"><option value="">Choose an area</option></select></div>
+      <div class="friend-only">
+        <div class="f"><label>Tagline <span class="hint">one line people see first</span></label><input name="tagline" maxlength="120" placeholder="Your go-to cafe hopping & board games buddy ☕🎲"></div>
+        <div class="f"><label>About you <span class="hint">40+ characters · keep it friendly &amp; platonic</span></label><textarea name="bio" maxlength="1200" placeholder="What are you into? What makes you a great friend to hang out with?"></textarea></div>
+        <div class="f"><label>Down for <span class="hint">pick up to 10</span></label><div class="chips" id="act-chips"></div><input type="hidden" name="activities"></div>
+        <div class="row">
+          <div class="f"><label>Your rate per hour (₹)</label><input name="rate" type="number" min="199" max="5000" step="50" value="499"></div>
+          <div class="f"><label>Languages</label><input name="languages" maxlength="200" placeholder="English, Hindi, Kannada"></div>
+        </div>
+      </div>
+    </section>
+    <!-- 4 -->
+    <section class="step" data-step="4">
+      <h1>Profile <span class="pink">pic</span> 📸</h1>
+      <p class="muted">A clear, recent photo of just you — face visible, no filters, no sunglasses, no group shots.</p>
+      <div class="f">
+        <label class="photo-drop" id="photo-drop"><div id="photo-preview" class="emoji-big">🤳</div><b>Tap to choose a photo</b><div class="small muted">JPG, PNG or WebP</div>
+          <input type="file" accept="image/jpeg,image/png,image/webp" id="photo-file" hidden></label>
+        <input type="hidden" name="photo">
+      </div>
+    </section>
+    <!-- 5 -->
+    <section class="step" data-step="5">
+      <h1>Live <span class="pink">selfie</span> check 🤳</h1>
+      <p class="muted">We compare this live selfie to your profile pic and socials. It's private — only our verification team sees it.</p>
+      <div class="challenge" id="challenge">Loading your pose…</div>
+      <div class="camera"><video id="video" playsinline muted></video><img id="selfie-shot" class="hidden" alt="Your selfie"><div class="oval" id="oval"></div></div>
+      <div class="f" style="text-align:center">
+        <button type="button" class="btn" id="cam-start">Turn on camera</button>
+        <button type="button" class="btn hidden" id="cam-snap">📸 Take selfie</button>
+        <button type="button" class="btn dark hidden" id="cam-retake">Retake</button>
+        <input type="hidden" name="selfie">
+      </div>
+      <p class="small muted" style="text-align:center">Your camera is only used for this one photo. We can't accept uploaded selfies.</p>
+    </section>
+    <!-- 6 -->
+    <section class="step" data-step="6">
+      <h1>The <span class="pink">platonic pact</span> 🤝</h1>
+      <div class="rules-box">
+        <ul>
+          <li><b>Strictly platonic.</b> No romance, dating, flirting for "more", physical intimacy or anything sexual. Not even as a joke.</li>
+          <li><b>Public places only</b>, between 8 am and 10 pm. Never homes, PGs, hotel rooms or private cars.</li>
+          <li><b>No extra money</b>, gifts or loans beyond the agreed hourly amount. Pay after you meet, never in advance.</li>
+          <li><b>Respect a no.</b> Anyone can leave a meetup at any time, no questions asked.</li>
+          <li><b>18+ only</b>, real identity only. Fake profiles, catfishing or underage accounts are banned forever.</li>
+          <li>Breaking these rules means a <b>permanent ban</b>, and we report illegal activity to the police.</li>
+        </ul>
+      </div>
+      <div class="f" style="margin-top:18px"><label class="check"><input type="checkbox" name="agree"> I'm 18+, the info and photos I gave are really me, and I agree to the rules, <a href="/rules#terms" target="_blank">terms</a> and <a href="/rules#privacy" target="_blank">privacy policy</a>.</label></div>
+    </section>
+    <!-- done -->
+    <section class="step" data-step="7">
+      <div class="center-page" style="min-height:50vh">
+        <div class="emoji-big" style="font-size:72px">💌</div>
+        <h1>Check your <span class="pink">inbox</span>!</h1>
+        <p class="muted">We sent a confirmation link from <b>hello@friendsforhire.in</b>. Tap it, then our team will verify your selfie — usually within 24 hours.</p>
+        <a class="btn" href="/me">Go to my profile</a>
+      </div>
+    </section>
+    <div class="nav" id="nav">
+      <button type="button" class="btn dark" id="back">← Back</button>
+      <button type="button" class="btn" id="next">Next →</button>
+    </div>
+  </form>
+  <p class="small muted" style="text-align:center" id="have-acc">Already a member? <a href="/login">Log in</a></p>
+</main>
+<script type="module" src="/js/join.js"></script>
+</body>
+</html>

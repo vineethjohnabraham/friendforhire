@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in · FriendsForHire.in</title>
+<meta name="theme-color" content="#07070b">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main class="auth-box">
+  <div class="card glow">
+    <h1>Welcome <span class="pink">back</span> 👋</h1>
+    <p id="login-msg" class="muted"></p>
+    <form id="login-form" novalidate>
+      <div class="f"><label>Email</label><input name="email" type="email" autocomplete="email" required></div>
+      <div class="f"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div>
+      <p class="field-error" id="login-err"></p>
+      <button class="btn" style="width:100%;margin-top:10px">Log in</button>
+    </form>
+    <p class="small" style="margin-top:16px"><a href="/forgot">Forgot password?</a> · New here? <a href="/join">Join free</a></p>
+  </div>
+</main>
+<script type="module" src="/js/auth.js"></script>
+</body>
+</html>

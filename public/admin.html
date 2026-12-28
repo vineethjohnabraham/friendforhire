@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin · FriendsForHire.in</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main class="wrap" style="padding:30px 0">
+  <h1>Admin <span class="pink">HQ</span> 🛡️</h1>
+  <div class="grid4" id="stats"></div>
+  <div class="tabs" id="tabs">
+    <button class="btn small" data-s="pending">To verify</button>
+    <button class="btn small dark" data-s="approved">Verified</button>
+    <button class="btn small dark" data-s="rejected">Rejected</button>
+    <button class="btn small dark" data-s="banned">Banned</button>
+    <button class="btn small dark" data-s="reports">🚩 Reports</button>
+    <input id="q" type="search" placeholder="Search name, email, phone" style="width:auto;flex:1;min-width:200px">
+  </div>
+  <p class="small muted" id="howto">Compare the <b>live selfie</b> (with the pose they were asked to do) to the <b>profile photo</b>, then open their LinkedIn / Instagram and check it's the same person, the name matches and the account looks real. Approve only when you're sure.</p>
+  <div id="list"></div>
+</main>
+<script type="module" src="/js/admin.js"></script>
+</body>
+</html>

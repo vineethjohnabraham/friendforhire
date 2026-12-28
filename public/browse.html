@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browse friends · FriendsForHire.in</title>
+<meta name="theme-color" content="#07070b">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main class="wrap" style="padding-top:36px">
+  <h1 class="section-title">Find your <span class="pink">people</span> 🔎</h1>
+  <p class="muted">Every friend here passed live-selfie verification. Hire by the hour, strictly platonic.</p>
+  <div class="filters">
+    <div class="seg" id="g-seg"><button data-g="" class="on">Everyone</button><button data-g="boy">Boys 🧑🏻</button><button data-g="girl">Girls 👩🏻</button></div>
+    <select id="f-res"><option value="">Locals &amp; visitors</option><option value="local">🏠 Bengaluru locals</option><option value="visiting">✈️ Visiting Bengaluru</option></select>
+    <label class="small muted" style="margin:0;display:flex;gap:6px;align-items:center">In town on <input id="f-on" type="date" style="width:auto"></label>
+    <select id="f-area"><option value="">Anywhere in Bengaluru</option></select>
+    <select id="f-act"><option value="">Any activity</option></select>
+    <select id="f-max"><option value="">Any price</option><option value="399">Up to ₹399/hr</option><option value="599">Up to ₹599/hr</option><option value="999">Up to ₹999/hr</option></select>
+    <input id="f-q" type="search" placeholder="Search name or vibe…">
+  </div>
+  <div class="friend-grid" id="list"></div>
+</main>
+<script type="module" src="/js/browse.js"></script>
+</body>
+</html>
