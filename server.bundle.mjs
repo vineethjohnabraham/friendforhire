@@ -63038,6 +63038,15 @@ async function sendVerify(u, { wait = false } = {}) {
 function notifyAdmins(subject, intro, url = `${APP_URL}/admin`) {
   for (const to of NOTIFY_EMAILS) sendLater({ to, subject, ...layout({ heading: subject, intro, button: "Open admin", url }) });
 }
+function browseStatus(u) {
+  const why = [];
+  if (u.status !== "approved") why.push(u.status === "pending" ? "not approved yet" : `status is "${u.status}"`);
+  if (!u.email_verified) why.push("email not confirmed (they haven't clicked the link)");
+  if (!feeOk(u)) why.push("joining fee not paid");
+  if (!u.is_friend) why.push('chose "Only hire friends"');
+  if (u.residency === "visiting" && u.visit_to && u.visit_to < todayIST()) why.push("their visit dates have ended");
+  return { visible: why.length === 0, why };
+}
 function publicProfile(u) {
   return {
     id: u.id,
@@ -63080,7 +63089,8 @@ function ownProfile(u, req) {
     email_verified: Boolean(u.email_verified),
     fee_status: u.fee_status,
     active: active(u),
-    admin: isAdmin(req, u)
+    admin: isAdmin(req, u),
+    browse: browseStatus(u)
   };
 }
 function placeFields(b) {
@@ -63553,7 +63563,8 @@ app.get("/api/admin/users", adminOnly, wrap(async (req, res) => {
     fee_status: u.fee_status,
     is_friend: Boolean(u.is_friend),
     created_at: Number(u.created_at),
-    demo: Boolean(u.is_demo)
+    demo: Boolean(u.is_demo),
+    browse: browseStatus(u)
   })));
 }));
 app.get("/admin/selfie/:id", adminOnly, wrap(async (req, res) => {
@@ -63632,6 +63643,8 @@ Reason: ${note}`,
     });
   } else if (a === "unban") {
     await run("UPDATE users SET status = 'pending', status_note = '' WHERE id = ?", u.id);
+  } else if (a === "confirm-email") {
+    await run("UPDATE users SET email_verified = 1 WHERE id = ?", u.id);
   } else if (a === "resend-verify") {
     if (u.email_verified) return "Their email is already confirmed";
     if (u.is_demo) return "Sample profiles have no mailbox";

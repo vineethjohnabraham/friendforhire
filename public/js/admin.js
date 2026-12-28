@@ -61,6 +61,7 @@ async function load() {
       <h3 style="margin:0">${esc(u.name)} <span class="tag">${esc(cfg.genders[u.gender])}, ${u.age}</span></h3>
       <div class="small muted">${esc(u.email)} ${u.email_verified ? '✅' : '<b style="color:var(--warn)">email not confirmed</b>'} · 📱 ${esc(u.phone)} · DOB ${esc(u.dob)} · joined ${ago(u.created_at)}</div>
       <div class="small" style="margin:6px 0">${whereLine(u)}</div>
+      <div class="small" style="margin:6px 0;color:var(--${u.browse.visible ? 'ok' : 'warn'})">${u.browse.visible ? '✓ Shown in Browse' : `Not in Browse because: ${esc(u.browse.why.join('; '))}`}</div>
       <div style="margin:8px 0">${u.linkedin ? `<a class="btn small dark" href="${esc(u.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ''}
         ${u.instagram ? `<a class="btn small dark" href="https://www.instagram.com/${esc(u.instagram)}/" target="_blank" rel="noopener noreferrer">@${esc(u.instagram)} ↗</a>` : ''}</div>
       <div class="small">${u.is_friend ? `Wants to be hired at <b>${inr(u.rate)}/hr</b> · ${esc(u.activities.join(', '))}` : 'Only hiring'}</div>
@@ -72,7 +73,7 @@ async function load() {
         ${u.status === 'pending' || u.status === 'approved' ? '<button class="btn small dark" data-a="reject">Reject…</button>' : ''}
         ${u.fee_status === 'due' ? '<button class="btn small dark" data-a="fee-paid">Mark fee paid</button><button class="btn small dark" data-a="waive-fee">Waive fee</button>' : ''}
         ${u.status === 'banned' ? '<button class="btn small dark" data-a="unban">Unban</button>' : '<button class="btn small danger" data-a="ban">Ban</button>'}
-        ${u.email_verified ? '' : '<button class="btn small dark" data-a="resend-verify">📧 Resend verification email</button>'}
+        ${u.email_verified ? '' : '<button class="btn small dark" data-a="resend-verify">📧 Resend verification email</button><button class="btn small dark" data-a="confirm-email">Mark email confirmed</button>'}
         <button class="btn small dark" data-loginas="${u.id}">👀 Log in as</button>
         <button class="btn small danger" data-a="delete">🗑️ Delete</button>
       </div>
@@ -101,7 +102,7 @@ $('#list').addEventListener('click', async (e) => {
       if (a === 'ban') { note = prompt('Why are you banning them?', 'Broke the platonic-only rules'); if (note === null) return; }
       await api(`/api/admin/users/${id}/${a}`, { method: 'POST', body: { note } });
     }
-    toast(b.dataset.a === 'resend-verify' ? 'Verification email sent 📧' : 'Done ✓');
+    toast(b.dataset.a === 'resend-verify' ? 'Verification email sent 📧' : b.dataset.a === 'confirm-email' ? 'Email marked as confirmed ✓' : 'Done ✓');
     load();
     stats();
   } catch (err) { toast(err.message, true); }

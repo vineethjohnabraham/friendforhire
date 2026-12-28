@@ -204,6 +204,17 @@ function notifyAdmins(subject, intro, url = `${APP_URL}/admin`) {
   for (const to of NOTIFY_EMAILS) sendLater({ to, subject, ...layout({ heading: subject, intro, button: 'Open admin', url }) });
 }
 
+/** Why a member is or isn't listed in Browse (same rules as /api/friends). */
+function browseStatus(u) {
+  const why = [];
+  if (u.status !== 'approved') why.push(u.status === 'pending' ? 'not approved yet' : `status is "${u.status}"`);
+  if (!u.email_verified) why.push("email not confirmed (they haven't clicked the link)");
+  if (!feeOk(u)) why.push('joining fee not paid');
+  if (!u.is_friend) why.push('chose "Only hire friends"');
+  if (u.residency === 'visiting' && u.visit_to && u.visit_to < V.todayIST()) why.push('their visit dates have ended');
+  return { visible: why.length === 0, why };
+}
+
 /** What other members may see about someone. Never the email, phone, date of birth or social links. */
 function publicProfile(u) {
   return {
@@ -249,6 +260,7 @@ function ownProfile(u, req) {
     fee_status: u.fee_status,
     active: active(u),
     admin: isAdmin(req, u),
+    browse: browseStatus(u),
   };
 }
 
@@ -669,7 +681,7 @@ app.get('/api/admin/users', adminOnly, wrap(async (req, res) => {
   res.json(rows.map((u) => ({
     ...publicProfile(u), photo: photoUrl(u.photo), show_photo: Boolean(Number(u.show_photo ?? 1)), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
     selfie_challenge: u.selfie_challenge, email_verified: Boolean(u.email_verified), status: u.status, status_note: u.status_note,
-    fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at), demo: Boolean(u.is_demo),
+    fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at), demo: Boolean(u.is_demo), browse: browseStatus(u),
   })));
 }));
 
@@ -737,6 +749,8 @@ async function adminAction(u, a, note) {
     await run('DELETE FROM sessions WHERE sess LIKE ?', `%"userId":${u.id}}%`).catch(() => {});
   } else if (a === 'unban') {
     await run("UPDATE users SET status = 'pending', status_note = '' WHERE id = ?", u.id);
+  } else if (a === 'confirm-email') {
+    await run('UPDATE users SET email_verified = 1 WHERE id = ?', u.id);
   } else if (a === 'resend-verify') {
     if (u.email_verified) return 'Their email is already confirmed';
     if (u.is_demo) return 'Sample profiles have no mailbox';

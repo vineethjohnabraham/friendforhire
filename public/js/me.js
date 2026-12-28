@@ -11,6 +11,7 @@ function renderStatus() {
   if (!me.email_verified) steps.push(`📧 Confirm your email — we sent a link to <b>${esc(me.email)}</b>. <a href="#" id="resend">Send it again</a>`);
   if (me.status === 'pending') steps.push(`🕵️ Our team is checking your live selfie against your photo and socials. Usually within 24 hours.${me.status_note ? ` (${esc(me.status_note)})` : ''}`);
   if (me.status === 'rejected') steps.push(`⚠️ We couldn't verify you yet: <b>${esc(me.status_note)}</b>. Fix it below or reply to our email.`);
+  if (me.status === 'approved' && me.email_verified && !me.browse?.visible && me.browse?.why?.length) steps.push(`👀 You're not listed in Browse because: ${esc(me.browse.why.join('; ').replace('chose "Only hire friends"', 'you chose “Only hire friends” (switch to “Hire & get hired” under Edit profile)'))}.`);
   if (!me.story?.unique_fact) steps.push('✨ Add <a href="#edit" id="go-story">your story</a> (something unique, what you\'re proud of, your dream) so people know why to hang out with you.');
   if (me.status === 'approved' && me.fee_status === 'due') steps.push(`💳 Your joining fee of ${inr(cfg.offer.fee)} is due. Email <a href="mailto:hello@friendforhire.in">hello@friendforhire.in</a> to pay and activate your profile.`);
   const pill = me.active ? '<span class="status-pill approved">✓ Verified &amp; live</span>' : `<span class="status-pill ${me.status === 'approved' ? 'pending' : esc(me.status)}">${me.status === 'approved' ? 'Almost there' : me.status === 'pending' ? 'Verification pending' : esc(me.status)}</span>`;
