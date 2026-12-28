@@ -61861,7 +61861,8 @@ CREATE TABLE IF NOT EXISTS users (
   linkedin VARCHAR(200) NULL,
   instagram VARCHAR(60) NULL,
   photo VARCHAR(120) NOT NULL DEFAULT '',
-  show_photo TINYINT(1) NOT NULL DEFAULT 1,
+  show_photo TINYINT(1) NOT NULL DEFAULT 0,
+  photo_choice_set TINYINT(1) NOT NULL DEFAULT 0,
   occupation VARCHAR(80) NOT NULL DEFAULT '',
   unique_fact VARCHAR(200) NOT NULL DEFAULT '',
   achievements VARCHAR(300) NOT NULL DEFAULT '',
@@ -61981,7 +61982,8 @@ CREATE TABLE IF NOT EXISTS users (
   linkedin TEXT UNIQUE,
   instagram TEXT UNIQUE,
   photo TEXT NOT NULL DEFAULT '',
-  show_photo INTEGER NOT NULL DEFAULT 1,
+  show_photo INTEGER NOT NULL DEFAULT 0,
+  photo_choice_set INTEGER NOT NULL DEFAULT 0,
   occupation TEXT NOT NULL DEFAULT '',
   unique_fact TEXT NOT NULL DEFAULT '',
   achievements TEXT NOT NULL DEFAULT '',
@@ -62063,7 +62065,9 @@ async function mysqlImpl() {
       const stmts = MYSQL_SCHEMA.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
       for (const s of stmts) await pool.query(s);
       const [cols] = await pool.query("SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'");
-      if (!cols.some((r) => r.c === "show_photo")) await pool.query("ALTER TABLE users ADD COLUMN show_photo TINYINT(1) NOT NULL DEFAULT 1");
+      if (!cols.some((r) => r.c === "show_photo")) await pool.query("ALTER TABLE users ADD COLUMN show_photo TINYINT(1) NOT NULL DEFAULT 0");
+      if (!cols.some((r) => r.c === "photo_choice_set")) await pool.query("ALTER TABLE users ADD COLUMN photo_choice_set TINYINT(1) NOT NULL DEFAULT 0");
+      await pool.query("UPDATE users SET show_photo = 0 WHERE photo_choice_set = 0 AND show_photo = 1");
       for (const [c, n] of STORY_COLS) if (!cols.some((r) => r.c === c)) await pool.query(`ALTER TABLE users ADD COLUMN ${c} VARCHAR(${n}) NOT NULL DEFAULT ''`);
     }
   };
@@ -62081,7 +62085,9 @@ async function sqliteImpl() {
     async init() {
       db.exec(SQLITE_SCHEMA);
       const have = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
-      if (!have.includes("show_photo")) db.exec("ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 1");
+      if (!have.includes("show_photo")) db.exec("ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 0");
+      if (!have.includes("photo_choice_set")) db.exec("ALTER TABLE users ADD COLUMN photo_choice_set INTEGER NOT NULL DEFAULT 0");
+      db.exec("UPDATE users SET show_photo = 0 WHERE photo_choice_set = 0 AND show_photo = 1");
       for (const [c] of STORY_COLS) if (!have.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     }
   };
@@ -62998,7 +63004,7 @@ var adminOnly = wrap(async (req, res, next) => {
   req.user = u;
   next();
 });
-var shownPhoto = (photo, show) => Number(show ?? 1) ? photoUrl(photo) : "";
+var shownPhoto = (photo, show) => Number(show ?? 0) ? photoUrl(photo) : "";
 var photoUrl = (p) => !p ? "" : p.startsWith("https://") ? p : `/uploads/${p}`;
 var firstName = (n) => String(n).split(" ")[0];
 var randomToken = () => crypto4.randomBytes(32).toString("hex");
@@ -63040,12 +63046,14 @@ function notifyAdmins(subject, intro, url = `${APP_URL}/admin`) {
 }
 function browseStatus(u) {
   const why = [];
-  if (u.status !== "approved") why.push(u.status === "pending" ? "not approved yet" : `status is "${u.status}"`);
-  if (!u.email_verified) why.push("email not confirmed (they haven't clicked the link)");
-  if (!feeOk(u)) why.push("joining fee not paid");
+  if (u.status === "rejected" || u.status === "banned") why.push(`status is "${u.status}"`);
   if (!u.is_friend) why.push('chose "Only hire friends"');
   if (u.residency === "visiting" && u.visit_to && u.visit_to < todayIST()) why.push("their visit dates have ended");
-  return { visible: why.length === 0, why };
+  const pendingWhy = [];
+  if (u.status !== "approved") pendingWhy.push("not approved yet");
+  if (!u.email_verified) pendingWhy.push("email not confirmed");
+  if (!feeOk(u)) pendingWhy.push("joining fee not paid");
+  return { visible: why.length === 0, why, bookable: why.length === 0 && pendingWhy.length === 0, pending: pendingWhy };
 }
 function publicProfile(u) {
   return {
@@ -63067,7 +63075,8 @@ function publicProfile(u) {
     activities: u.activities ? u.activities.split("|") : [],
     rate: u.rate,
     photo: shownPhoto(u.photo, u.show_photo),
-    verified: { selfie: u.status === "approved" && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
+    bookable: active(u) && Boolean(u.is_friend) && !u.is_demo,
+    verified: { selfie: u.status === "approved" && Boolean(u.email_verified) && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
     online: u.last_seen && Date.now() - Number(u.last_seen) < 15 * 6e4,
     member_since: Number(u.created_at),
     demo: Boolean(u.is_demo)
@@ -63077,7 +63086,7 @@ function ownProfile(u, req) {
   return {
     ...publicProfile(u),
     photo: photoUrl(u.photo),
-    show_photo: Boolean(Number(u.show_photo ?? 1)),
+    show_photo: Boolean(Number(u.show_photo ?? 0)),
     email: u.email,
     phone: u.phone,
     dob: u.dob,
@@ -63194,7 +63203,7 @@ app.post("/api/register", limit("register", 5, 60), wrap(async (req, res) => {
       throw new Invalid(f, msg);
     }
     delete req.session.selfieChallenge;
-    await run(`UPDATE users SET ${Object.keys(storyVals).map((k) => `${k} = ?`).join(", ")} WHERE id = ?`, ...Object.values(storyVals), r.insertId);
+    await run(`UPDATE users SET ${Object.keys(storyVals).map((k) => `${k} = ?`).join(", ")}, show_photo = ?, photo_choice_set = 1 WHERE id = ?`, ...Object.values(storyVals), b.show_photo === true ? 1 : 0, r.insertId);
     const u = await one("SELECT * FROM users WHERE id = ?", r.insertId);
     await new Promise((ok, fail) => req.session.regenerate((e) => e ? fail(e) : ok()));
     req.session.userId = u.id;
@@ -63285,7 +63294,8 @@ app.put("/api/me", auth, wrap(async (req, res) => {
       activities: activities(b.activities).join("|"),
       rate: rate(b.rate, isFriend),
       is_friend: isFriend ? 1 : 0,
-      show_photo: b.show_photo === false ? 0 : 1
+      show_photo: b.show_photo === true ? 1 : 0,
+      photo_choice_set: 1
     };
     if (isFriend && !fields.activities) throw new Invalid("activities", "Pick at least one thing you like doing");
     await run(`UPDATE users SET ${Object.keys(fields).map((k) => `${k} = ?`).join(", ")} WHERE id = ?`, ...Object.values(fields), u.id);
@@ -63311,7 +63321,7 @@ app.post("/api/me/photo", limit("photo", 10, 60), auth, wrap(async (req, res) =>
 }));
 app.get("/api/friends", wrap(async (req, res) => {
   const me = await currentUser(req);
-  const where = ["status = 'approved'", "email_verified = 1", "is_friend = 1", "fee_status IN ('waived','paid')"];
+  const where = ["status IN ('approved','pending')", "is_friend = 1"];
   const p = [];
   if (me) {
     where.push("id <> ?");
@@ -63349,13 +63359,13 @@ app.get("/api/friends", wrap(async (req, res) => {
     where.push("(name LIKE ? OR tagline LIKE ? OR bio LIKE ?)");
     p.push(`%${q}%`, `%${q}%`, `%${q}%`);
   }
-  const order = req.query.sort === "price" ? "rate ASC" : "is_demo ASC, last_seen DESC, id DESC";
+  const order = req.query.sort === "price" ? "rate ASC" : "(status = 'approved' AND email_verified = 1) DESC, is_demo ASC, last_seen DESC, id DESC";
   const rows = await all(`SELECT * FROM users WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT 60`, ...p);
   res.json(rows.map(publicProfile));
 }));
 app.get("/api/friends/:id", wrap(async (req, res) => {
   if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: "Join free to see full profiles", join: true });
-  const u = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND email_verified = 1", Number(req.params.id) || 0);
+  const u = await one("SELECT * FROM users WHERE id = ? AND status IN ('approved','pending')", Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: "This friend is not available" });
   const done = await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'completed'", u.id);
   res.json({ ...publicProfile(u), is_friend: Boolean(u.is_friend), meetups: Number(done.n) });
@@ -63550,7 +63560,7 @@ app.get("/api/admin/users", adminOnly, wrap(async (req, res) => {
   res.json(rows.map((u) => ({
     ...publicProfile(u),
     photo: photoUrl(u.photo),
-    show_photo: Boolean(Number(u.show_photo ?? 1)),
+    show_photo: Boolean(Number(u.show_photo ?? 0)),
     email: u.email,
     phone: u.phone,
     dob: ddmmyyyy(u.dob),

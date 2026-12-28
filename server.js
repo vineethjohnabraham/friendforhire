@@ -159,7 +159,7 @@ const adminOnly = wrap(async (req, res, next) => {
 });
 
 /** The photo other members may see: none when the member chose to hide it. */
-const shownPhoto = (photo, show) => (Number(show ?? 1) ? photoUrl(photo) : '');
+const shownPhoto = (photo, show) => (Number(show ?? 0) ? photoUrl(photo) : '');
 const photoUrl = (p) => (!p ? '' : p.startsWith('https://') ? p : `/uploads/${p}`);
 const firstName = (n) => String(n).split(' ')[0];
 const randomToken = () => crypto.randomBytes(32).toString('hex');
@@ -207,12 +207,14 @@ function notifyAdmins(subject, intro, url = `${APP_URL}/admin`) {
 /** Why a member is or isn't listed in Browse (same rules as /api/friends). */
 function browseStatus(u) {
   const why = [];
-  if (u.status !== 'approved') why.push(u.status === 'pending' ? 'not approved yet' : `status is "${u.status}"`);
-  if (!u.email_verified) why.push("email not confirmed (they haven't clicked the link)");
-  if (!feeOk(u)) why.push('joining fee not paid');
+  if (u.status === 'rejected' || u.status === 'banned') why.push(`status is "${u.status}"`);
   if (!u.is_friend) why.push('chose "Only hire friends"');
   if (u.residency === 'visiting' && u.visit_to && u.visit_to < V.todayIST()) why.push('their visit dates have ended');
-  return { visible: why.length === 0, why };
+  const pendingWhy = [];
+  if (u.status !== 'approved') pendingWhy.push('not approved yet');
+  if (!u.email_verified) pendingWhy.push('email not confirmed');
+  if (!feeOk(u)) pendingWhy.push('joining fee not paid');
+  return { visible: why.length === 0, why, bookable: why.length === 0 && pendingWhy.length === 0, pending: pendingWhy };
 }
 
 /** What other members may see about someone. Never the email, phone, date of birth or social links. */
@@ -236,7 +238,8 @@ function publicProfile(u) {
     activities: u.activities ? u.activities.split('|') : [],
     rate: u.rate,
     photo: shownPhoto(u.photo, u.show_photo),
-    verified: { selfie: u.status === 'approved' && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
+    bookable: active(u) && Boolean(u.is_friend) && !u.is_demo,
+    verified: { selfie: u.status === 'approved' && Boolean(u.email_verified) && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
     online: u.last_seen && Date.now() - Number(u.last_seen) < 15 * 60e3,
     member_since: Number(u.created_at),
     demo: Boolean(u.is_demo),
@@ -247,7 +250,7 @@ function ownProfile(u, req) {
   return {
     ...publicProfile(u),
     photo: photoUrl(u.photo),
-    show_photo: Boolean(Number(u.show_photo ?? 1)),
+    show_photo: Boolean(Number(u.show_photo ?? 0)),
     email: u.email,
     phone: u.phone,
     dob: u.dob,
@@ -350,7 +353,7 @@ app.post('/api/register', limit('register', 5, 60), wrap(async (req, res) => {
       throw new V.Invalid(f, msg);
     }
     delete req.session.selfieChallenge;
-    await run(`UPDATE users SET ${Object.keys(storyVals).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(storyVals), r.insertId);
+    await run(`UPDATE users SET ${Object.keys(storyVals).map((k) => `${k} = ?`).join(', ')}, show_photo = ?, photo_choice_set = 1 WHERE id = ?`, ...Object.values(storyVals), b.show_photo === true ? 1 : 0, r.insertId);
     const u = await one('SELECT * FROM users WHERE id = ?', r.insertId);
     await new Promise((ok, fail) => req.session.regenerate((e) => (e ? fail(e) : ok())));
     req.session.userId = u.id;
@@ -448,7 +451,8 @@ app.put('/api/me', auth, wrap(async (req, res) => {
       activities: V.activities(b.activities).join('|'),
       rate: V.rate(b.rate, isFriend),
       is_friend: isFriend ? 1 : 0,
-      show_photo: b.show_photo === false ? 0 : 1,
+      show_photo: b.show_photo === true ? 1 : 0,
+      photo_choice_set: 1,
     };
     if (isFriend && !fields.activities) throw new V.Invalid('activities', 'Pick at least one thing you like doing');
     await run(`UPDATE users SET ${Object.keys(fields).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(fields), u.id);
@@ -474,7 +478,7 @@ app.post('/api/me/photo', limit('photo', 10, 60), auth, wrap(async (req, res) =>
 // ---------------------------------------------------------------- browse
 app.get('/api/friends', wrap(async (req, res) => {
   const me = await currentUser(req);
-  const where = ["status = 'approved'", 'email_verified = 1', 'is_friend = 1', "fee_status IN ('waived','paid')"];
+  const where = ["status IN ('approved','pending')", 'is_friend = 1'];
   const p = [];
   if (me) { where.push('id <> ?'); p.push(me.id); }
   if (V.GENDERS[req.query.gender]) { where.push('gender = ?'); p.push(req.query.gender); }
@@ -488,14 +492,14 @@ app.get('/api/friends', wrap(async (req, res) => {
   if (max > 0) { where.push('rate <= ?'); p.push(max); }
   const q = String(req.query.q || '').trim().slice(0, 40);
   if (q) { where.push('(name LIKE ? OR tagline LIKE ? OR bio LIKE ?)'); p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
-  const order = req.query.sort === 'price' ? 'rate ASC' : 'is_demo ASC, last_seen DESC, id DESC';
+  const order = req.query.sort === 'price' ? 'rate ASC' : "(status = 'approved' AND email_verified = 1) DESC, is_demo ASC, last_seen DESC, id DESC";
   const rows = await all(`SELECT * FROM users WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT 60`, ...p);
   res.json(rows.map(publicProfile));
 }));
 
 app.get('/api/friends/:id', wrap(async (req, res) => {
   if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: 'Join free to see full profiles', join: true });
-  const u = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND email_verified = 1", Number(req.params.id) || 0);
+  const u = await one("SELECT * FROM users WHERE id = ? AND status IN ('approved','pending')", Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: 'This friend is not available' });
   const done = await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'completed'", u.id);
   res.json({ ...publicProfile(u), is_friend: Boolean(u.is_friend), meetups: Number(done.n) });
@@ -679,7 +683,7 @@ app.get('/api/admin/users', adminOnly, wrap(async (req, res) => {
   if (q) { where += ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
   const rows = await all(`SELECT * FROM users WHERE ${where} ORDER BY ${samples ? 'id ASC' : `created_at ${status === 'pending' ? 'ASC' : 'DESC'}`} LIMIT 100`, ...p);
   res.json(rows.map((u) => ({
-    ...publicProfile(u), photo: photoUrl(u.photo), show_photo: Boolean(Number(u.show_photo ?? 1)), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
+    ...publicProfile(u), photo: photoUrl(u.photo), show_photo: Boolean(Number(u.show_photo ?? 0)), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
     selfie_challenge: u.selfie_challenge, email_verified: Boolean(u.email_verified), status: u.status, status_note: u.status_note,
     fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at), demo: Boolean(u.is_demo), browse: browseStatus(u),
   })));

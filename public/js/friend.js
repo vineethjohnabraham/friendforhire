@@ -29,7 +29,7 @@ const tick = (ok, label) => `<div class="${ok ? 'y' : 'n'}">${ok ? '✅' : '◻�
 $('#profile').innerHTML = `<div class="profile">
   <div>
     <div class="ph">${photoHtml(f, f.online ? '<span class="online">Online now</span>' : '')}</div>
-    ${!isMe && !f.demo ? `<a class="btn ghost" style="width:100%;margin-top:14px" href="/messages?with=${f.id}">💬 Message ${esc(f.first_name)}</a>` : ''}
+    ${!isMe && f.bookable ? `<a class="btn ghost" style="width:100%;margin-top:14px" href="/messages?with=${f.id}">💬 Message ${esc(f.first_name)}</a>` : ''}
     <div class="card" style="margin-top:16px">
       <b>Verification</b>
       <div class="verif">${f.demo ? '<div class="n">◻️ Unverified profile</div><div class="small muted">This is a preview profile, not a verified member, so booking and messages are off.</div>' : `${tick(v.selfie, 'Live selfie matched to photo')}${tick(v.email, 'Email confirmed')}${tick(v.linkedin, 'LinkedIn linked')}${tick(v.instagram, 'Instagram linked')}`}</div>
@@ -45,8 +45,9 @@ $('#profile').innerHTML = `<div class="profile">
     ${highlights}
     <h3>Down for</h3>
     <div class="chips">${f.activities.map((a) => `<span class="chip on">${esc(a)}</span>`).join('')}</div>
+    ${!f.demo && !f.bookable && !isMe ? `<div class="card" style="margin-top:26px"><b>◻️ Not verified yet</b><p class="muted" style="margin:6px 0 0">${esc(f.first_name)} joined recently and is waiting for our live-selfie check. Booking and messages open as soon as they're verified.</p><a class="btn small" style="margin-top:12px" href="/browse">See verified friends</a></div>` : ''}
     ${f.demo ? `<div class="card" style="margin-top:26px"><b>◻️ Unverified profile</b><p class="muted" style="margin:6px 0 0">This is a preview profile, not a verified member, so it can't be booked or messaged. Look for the <b>✓ Verified</b> badge to book a real, checked friend.</p><a class="btn small" style="margin-top:12px" href="/browse">See verified friends</a></div>` : ''}
-    ${f.is_friend && !isMe && !f.demo ? `<div class="card glow book" id="book">
+    ${f.is_friend && !isMe && f.bookable ? `<div class="card glow book" id="book">
       <div class="book-head"><div><h2 style="margin:0">Book ${esc(f.first_name)}</h2><div class="small muted">Strictly platonic · public places · pay after you meet</div></div>
         <div><span class="rate" style="font:800 30px var(--display);color:var(--pink)">${inr(f.rate)}</span><span class="muted">/hour</span></div></div>
       <div class="small muted" style="margin:14px 0 6px">1. Pick a day</div>

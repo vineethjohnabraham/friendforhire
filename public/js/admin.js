@@ -61,7 +61,7 @@ async function load() {
       <h3 style="margin:0">${esc(u.name)} <span class="tag">${esc(cfg.genders[u.gender])}, ${u.age}</span></h3>
       <div class="small muted">${esc(u.email)} ${u.email_verified ? '✅' : '<b style="color:var(--warn)">email not confirmed</b>'} · 📱 ${esc(u.phone)} · DOB ${esc(u.dob)} · joined ${ago(u.created_at)}</div>
       <div class="small" style="margin:6px 0">${whereLine(u)}</div>
-      <div class="small" style="margin:6px 0;color:var(--${u.browse.visible ? 'ok' : 'warn'})">${u.browse.visible ? '✓ Shown in Browse' : `Not in Browse because: ${esc(u.browse.why.join('; '))}`}</div>
+      <div class="small" style="margin:6px 0;color:var(--${u.browse.visible ? 'ok' : 'warn'})">${u.browse.visible ? (u.browse.bookable ? '✓ Shown in Browse · can be booked' : `✓ Shown in Browse as Unverified · can be booked once: ${esc(u.browse.pending.join(', '))}`) : `Not in Browse because: ${esc(u.browse.why.join('; '))}`}</div>
       <div style="margin:8px 0">${u.linkedin ? `<a class="btn small dark" href="${esc(u.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ''}
         ${u.instagram ? `<a class="btn small dark" href="https://www.instagram.com/${esc(u.instagram)}/" target="_blank" rel="noopener noreferrer">@${esc(u.instagram)} ↗</a>` : ''}</div>
       <div class="small">${u.is_friend ? `Wants to be hired at <b>${inr(u.rate)}/hr</b> · ${esc(u.activities.join(', '))}` : 'Only hiring'}</div>

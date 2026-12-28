@@ -178,7 +178,7 @@ $('#next').addEventListener('click', async () => {
   if (!check(step)) return;
   if (step < STEPS) return show(step + 1);
   const d = Object.fromEntries(new FormData(form));
-  const body = { ...d, activities: d.activities ? d.activities.split('|') : [], is_friend: isFriend, agree: form.agree.checked, rate: Number(d.rate) };
+  const body = { ...d, activities: d.activities ? d.activities.split('|') : [], is_friend: isFriend, agree: form.agree.checked, show_photo: form.show_photo.checked, rate: Number(d.rate) };
   $('#next').disabled = true;
   $('#next').textContent = 'Creating…';
   try {

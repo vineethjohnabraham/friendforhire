@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS users (
   linkedin VARCHAR(200) NULL,
   instagram VARCHAR(60) NULL,
   photo VARCHAR(120) NOT NULL DEFAULT '',
-  show_photo TINYINT(1) NOT NULL DEFAULT 1,
+  show_photo TINYINT(1) NOT NULL DEFAULT 0,
+  photo_choice_set TINYINT(1) NOT NULL DEFAULT 0,
   occupation VARCHAR(80) NOT NULL DEFAULT '',
   unique_fact VARCHAR(200) NOT NULL DEFAULT '',
   achievements VARCHAR(300) NOT NULL DEFAULT '',
@@ -168,7 +169,8 @@ CREATE TABLE IF NOT EXISTS users (
   linkedin TEXT UNIQUE,
   instagram TEXT UNIQUE,
   photo TEXT NOT NULL DEFAULT '',
-  show_photo INTEGER NOT NULL DEFAULT 1,
+  show_photo INTEGER NOT NULL DEFAULT 0,
+  photo_choice_set INTEGER NOT NULL DEFAULT 0,
   occupation TEXT NOT NULL DEFAULT '',
   unique_fact TEXT NOT NULL DEFAULT '',
   achievements TEXT NOT NULL DEFAULT '',
@@ -253,7 +255,10 @@ async function mysqlImpl() {
       for (const s of stmts) await pool.query(s);
       // Upgrades for databases created by an earlier version
       const [cols] = await pool.query("SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'");
-      if (!cols.some((r) => r.c === 'show_photo')) await pool.query('ALTER TABLE users ADD COLUMN show_photo TINYINT(1) NOT NULL DEFAULT 1');
+      if (!cols.some((r) => r.c === 'show_photo')) await pool.query('ALTER TABLE users ADD COLUMN show_photo TINYINT(1) NOT NULL DEFAULT 0');
+      if (!cols.some((r) => r.c === 'photo_choice_set')) await pool.query('ALTER TABLE users ADD COLUMN photo_choice_set TINYINT(1) NOT NULL DEFAULT 0');
+      // Photos stay hidden until the member has chosen to show them
+      await pool.query('UPDATE users SET show_photo = 0 WHERE photo_choice_set = 0 AND show_photo = 1');
       for (const [c, n] of STORY_COLS) if (!cols.some((r) => r.c === c)) await pool.query(`ALTER TABLE users ADD COLUMN ${c} VARCHAR(${n}) NOT NULL DEFAULT ''`);
     },
   };
@@ -272,7 +277,9 @@ async function sqliteImpl() {
     async init() {
       db.exec(SQLITE_SCHEMA);
       const have = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-      if (!have.includes('show_photo')) db.exec('ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 1');
+      if (!have.includes('show_photo')) db.exec('ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 0');
+      if (!have.includes('photo_choice_set')) db.exec('ALTER TABLE users ADD COLUMN photo_choice_set INTEGER NOT NULL DEFAULT 0');
+      db.exec('UPDATE users SET show_photo = 0 WHERE photo_choice_set = 0 AND show_photo = 1');
       for (const [c] of STORY_COLS) if (!have.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     },
   };
