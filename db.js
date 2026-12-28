@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS users (
   linkedin VARCHAR(200) NULL,
   instagram VARCHAR(60) NULL,
   photo VARCHAR(120) NOT NULL DEFAULT '',
+  show_photo TINYINT(1) NOT NULL DEFAULT 1,
   selfie VARCHAR(120) NOT NULL DEFAULT '',
   selfie_challenge VARCHAR(120) NOT NULL DEFAULT '',
   email_verified TINYINT(1) NOT NULL DEFAULT 0,
@@ -158,6 +159,7 @@ CREATE TABLE IF NOT EXISTS users (
   linkedin TEXT UNIQUE,
   instagram TEXT UNIQUE,
   photo TEXT NOT NULL DEFAULT '',
+  show_photo INTEGER NOT NULL DEFAULT 1,
   selfie TEXT NOT NULL DEFAULT '',
   selfie_challenge TEXT NOT NULL DEFAULT '',
   email_verified INTEGER NOT NULL DEFAULT 0,
@@ -234,6 +236,9 @@ async function mysqlImpl() {
     async init() {
       const stmts = MYSQL_SCHEMA.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
       for (const s of stmts) await pool.query(s);
+      // Upgrades for databases created by an earlier version
+      const [cols] = await pool.query("SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'");
+      if (!cols.some((r) => r.c === 'show_photo')) await pool.query('ALTER TABLE users ADD COLUMN show_photo TINYINT(1) NOT NULL DEFAULT 1');
     },
   };
 }
@@ -248,7 +253,10 @@ async function sqliteImpl() {
       const r = db.prepare(sql).run(...p);
       return { insertId: Number(r.lastInsertRowid), changes: Number(r.changes) };
     },
-    async init() { db.exec(SQLITE_SCHEMA); },
+    async init() {
+      db.exec(SQLITE_SCHEMA);
+      if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'show_photo')) db.exec('ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 1');
+    },
   };
 }
 

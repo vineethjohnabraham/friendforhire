@@ -1,10 +1,10 @@
-import { $, $$, api, chrome, friendCard, photoHtml, esc, inr } from './app.js';
+import { $, $$, api, chrome, friendCard, esc, inr } from './app.js';
+import { activityIcon } from './icons.js';
 
 const cfg = await chrome();
 
-const EMOJI = ['☕', '🍿', '🍽️', '🧋', '🛍️', '🥘', '🛺', '🧭', '🗺️', '🎤', '💃', '🤝', '🎬', '📸', '🏃', '🏏', '⛰️', '🌅', '🎮', '🎲', '💻', '📚', '🗣️', '🏡', '🫶'];
 $('#acts').innerHTML = cfg.activities.map((a, i) => `<a class="card" href="/browse?activity=${encodeURIComponent(a)}" style="text-decoration:none;color:inherit">
-  <div class="emoji-big">${EMOJI[i] || '✨'}</div><b>${esc(a)}</b></a>`).join('');
+  <span class="act-ic">${activityIcon(a)}</span><b>${esc(a)}</b></a>`).join('');
 
 const words = ['Movie buddy', 'Strictly platonic', 'Cafe hopping', 'Selfie verified', 'Gig plus-one', 'No cap', 'Trek squad', 'Bengaluru', 'Rent a bestie'];
 $('#marquee').innerHTML = [...words, ...words].map((w) => `<span>${w} ✦</span>`).join('');

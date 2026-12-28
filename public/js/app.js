@@ -1,4 +1,5 @@
 // Shared bits for every page: API helper, top bar, footer, toasts, friend cards.
+import { icon } from './icons.js';
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,7 +40,7 @@ export function photoHtml(p, extra = '') {
   return `<div class="silhouette" style="background:radial-gradient(circle at 50% 30%, ${c}55, #14101c 70%)"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="36" r="18"/><path d="M14 98c2-24 17-36 36-36s34 12 36 36z"/></svg></div>${extra}`;
 }
 
-export const GENDER_EMOJI = { boy: '🧑🏻', girl: '👩🏻', nonbinary: '🧑' };
+export const GENDER_EMOJI = { boy: '', girl: '', nonbinary: '' };
 export const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 
 export function friendCard(f) {
@@ -64,17 +65,17 @@ export async function chrome() {
   const me = cfg.me;
   loggedIn = Boolean(me);
   const offer = cfg.offer.active
-    ? `<div class="offer-bar">🎉 <b>NEW YEAR OFFER</b> · ZERO joining fee (save ${inr(cfg.offer.fee)}) for everyone who joins by ${new Date(cfg.offer.ends + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} 💖</div>`
+    ? `<div class="offer-bar">${icon('sparkle')} <b>NEW YEAR OFFER</b> · ZERO joining fee (save ${inr(cfg.offer.fee)}) for everyone who joins by ${new Date(cfg.offer.ends + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>`
     : '';
   const right = me
-    ? `<a href="/browse" class="hide-m">Browse</a>${me.admin ? '<a href="/admin">Admin</a>' : ''}${me.id ? `<a href="/messages" class="nav-ic" title="Messages">💬<span class="hide-m"> Messages</span>${me.unread ? `<i class="badge-n">${me.unread}</i>` : ''}</a><a href="/me#hires" class="nav-ic" title="My hangouts">📅<span class="hide-m"> Hangouts</span>${me.requests ? `<i class="badge-n">${me.requests}</i>` : ''}</a>` : ''}${me.id ? `<a href="/me" title="My profile">${me.photo ? `<img class="avatar-mini" src="${esc(me.photo)}" alt="">` : `Hi ${esc(me.first_name)}`}</a>` : ''}<a class="btn small ghost" href="#" id="nav-logout">Log out</a>`
+    ? `<a href="/browse" class="hide-m">Browse</a>${me.admin ? '<a href="/admin">Admin</a>' : ''}${me.id ? `<a href="/messages" class="nav-ic" title="Messages">${icon('message')}<span class="hide-m"> Messages</span>${me.unread ? `<i class="badge-n">${me.unread}</i>` : ''}</a><a href="/me#hires" class="nav-ic" title="My hangouts">${icon('calendar')}<span class="hide-m"> Hangouts</span>${me.requests ? `<i class="badge-n">${me.requests}</i>` : ''}</a>` : ''}${me.id ? `<a href="/me" title="My profile">${me.photo ? `<img class="avatar-mini" src="${esc(me.photo)}" alt="">` : `Hi ${esc(me.first_name)}`}</a>` : ''}<a class="btn small ghost" href="#" id="nav-logout">Log out</a>`
     : '<a href="/browse" class="hide-m">Browse</a><a href="/rules" class="hide-m">Safety</a><a class="btn small ghost" href="/login">Log in</a><a class="btn small" href="/join">Join free</a>';
-  const imp = me?.impersonating ? `<div class="imp-bar">👀 You're viewing the site as <b>${esc(me.impersonating)}</b>. Anything you do happens as them. <button class="btn small" id="imp-back" type="button">Back to admin</button></div>` : '';
+  const imp = me?.impersonating ? `<div class="imp-bar">${icon('eye')} You're viewing the site as <b>${esc(me.impersonating)}</b>. Anything you do happens as them. <button class="btn small" id="imp-back" type="button">Back to admin</button></div>` : '';
   document.body.insertAdjacentHTML('afterbegin', `${imp}${offer}<nav class="top"><div class="wrap">
     <a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a>
     <div class="links">${right}</div></div></nav>`);
   document.body.insertAdjacentHTML('beforeend', `<footer><div class="wrap">
-    <div><a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a><p>Rent a bestie in Bengaluru. Strictly platonic. 💖<br>Questions? <a href="mailto:hello@friendforhire.in">hello@friendforhire.in</a></p></div>
+    <div><a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a><p>Rent a bestie in Bengaluru. Strictly platonic.<br>Questions? <a href="mailto:hello@friendforhire.in">hello@friendforhire.in</a></p></div>
     <div><a href="/browse">Browse friends</a><a href="/join">Become a friend</a><a href="/rules">Rules & safety</a><a href="/rules#terms">Terms</a><a href="/rules#privacy">Privacy</a><a href="/login?next=/admin">Admin login</a>
     <p class="small">© ${new Date().getFullYear()} FriendForHire.in · 18+ only</p></div></div></footer>`);
   $('#imp-back')?.addEventListener('click', async () => { const r = await api('/api/admin/back', { method: 'POST', body: {} }); location.href = r.next; });
@@ -126,8 +127,8 @@ export function loadFileImage(file) {
 const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 /** "🏠 Local · Indiranagar" or "✈️ Visiting from Goa · 2 Jan – 12 Jan". */
 export function whereLine(p) {
-  if (p.residency === 'visiting') return `✈️ Visiting from ${esc(p.home_city)} · ${shortDate(p.visit_from)} – ${shortDate(p.visit_to)}`;
-  return `🏠 Bengaluru local${p.locality ? ` · ${esc(p.locality)}` : ''}${p.home_city && !/bengaluru|bangalore/i.test(p.home_city) ? ` · from ${esc(p.home_city)}` : ''}`;
+  if (p.residency === 'visiting') return `${icon('plane', 'ic sm')} Visiting from ${esc(p.home_city)} · ${shortDate(p.visit_from)} – ${shortDate(p.visit_to)}`;
+  return `${icon('home', 'ic sm')} Bengaluru local${p.locality ? ` · ${esc(p.locality)}` : ''}${p.home_city && !/bengaluru|bangalore/i.test(p.home_city) ? ` · from ${esc(p.home_city)}` : ''}`;
 }
 
 /** Hooks up the local / visiting switch used on sign-up and profile edit. */
@@ -161,7 +162,7 @@ function watchRelease(current) {
     shown = true;
     const bar = document.createElement('div');
     bar.className = 'update-bar';
-    bar.innerHTML = '<span>✨ FriendForHire was just updated.</span><button class="btn small" type="button">Reload now</button><button class="x" type="button" aria-label="Later">×</button>';
+    bar.innerHTML = '<span>' + icon('sparkle') + ' FriendForHire was just updated.</span><button class="btn small" type="button">Reload now</button><button class="x" type="button" aria-label="Later">×</button>';
     bar.querySelector('.btn').addEventListener('click', async () => {
       try { if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k); } catch { /* ignore */ }
       location.reload();

@@ -158,6 +158,8 @@ const adminOnly = wrap(async (req, res, next) => {
   next();
 });
 
+/** The photo other members may see: none when the member chose to hide it. */
+const shownPhoto = (photo, show) => (Number(show ?? 1) ? photoUrl(photo) : '');
 const photoUrl = (p) => (!p ? '' : p.startsWith('https://') ? p : `/uploads/${p}`);
 const firstName = (n) => String(n).split(' ')[0];
 const randomToken = () => crypto.randomBytes(32).toString('hex');
@@ -221,7 +223,7 @@ function publicProfile(u) {
     languages: u.languages,
     activities: u.activities ? u.activities.split('|') : [],
     rate: u.rate,
-    photo: photoUrl(u.photo),
+    photo: shownPhoto(u.photo, u.show_photo),
     verified: { selfie: u.status === 'approved' && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
     online: u.last_seen && Date.now() - Number(u.last_seen) < 15 * 60e3,
     member_since: Number(u.created_at),
@@ -232,6 +234,8 @@ function publicProfile(u) {
 function ownProfile(u, req) {
   return {
     ...publicProfile(u),
+    photo: photoUrl(u.photo),
+    show_photo: Boolean(Number(u.show_photo ?? 1)),
     email: u.email,
     phone: u.phone,
     dob: u.dob,
@@ -427,6 +431,7 @@ app.put('/api/me', auth, wrap(async (req, res) => {
       activities: V.activities(b.activities).join('|'),
       rate: V.rate(b.rate, isFriend),
       is_friend: isFriend ? 1 : 0,
+      show_photo: b.show_photo === false ? 0 : 1,
     };
     if (isFriend && !fields.activities) throw new V.Invalid('activities', 'Pick at least one thing you like doing');
     await run(`UPDATE users SET ${Object.keys(fields).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(fields), u.id);
@@ -480,7 +485,7 @@ app.get('/api/friends/:id', wrap(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------- hires
-const HIRE_SQL = `SELECT h.*, c.name AS client_name, c.photo AS client_photo, f.name AS friend_name, f.photo AS friend_photo
+const HIRE_SQL = `SELECT h.*, c.name AS client_name, c.photo AS client_photo, c.show_photo AS client_show, f.name AS friend_name, f.photo AS friend_photo, f.show_photo AS friend_show
   FROM hires h JOIN users c ON c.id = h.client_id JOIN users f ON f.id = h.friend_id`;
 
 function hireView(h, me) {
@@ -489,8 +494,8 @@ function hireView(h, me) {
     id: h.id, role: mine, date: h.date, start_time: h.start_time, hours: h.hours, activity: h.activity, place: h.place,
     note: h.note, rate: h.rate, total: h.total, status: h.status, created_at: Number(h.created_at),
     other: mine === 'client'
-      ? { id: h.friend_id, name: firstName(h.friend_name), photo: photoUrl(h.friend_photo) }
-      : { id: h.client_id, name: firstName(h.client_name), photo: photoUrl(h.client_photo) },
+      ? { id: h.friend_id, name: firstName(h.friend_name), photo: shownPhoto(h.friend_photo, h.friend_show) }
+      : { id: h.client_id, name: firstName(h.client_name), photo: shownPhoto(h.client_photo, h.client_show) },
   };
 }
 
@@ -657,7 +662,7 @@ app.get('/api/admin/users', adminOnly, wrap(async (req, res) => {
   if (q) { where += ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
   const rows = await all(`SELECT * FROM users WHERE ${where} ORDER BY ${samples ? 'id ASC' : `created_at ${status === 'pending' ? 'ASC' : 'DESC'}`} LIMIT 100`, ...p);
   res.json(rows.map((u) => ({
-    ...publicProfile(u), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
+    ...publicProfile(u), photo: photoUrl(u.photo), show_photo: Boolean(Number(u.show_photo ?? 1)), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
     selfie_challenge: u.selfie_challenge, email_verified: Boolean(u.email_verified), status: u.status, status_note: u.status_note,
     fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at), demo: Boolean(u.is_demo),
   })));
@@ -841,7 +846,7 @@ app.get('/api/conversations', auth, wrap(async (req, res) => {
     if (!u) continue;
     const last = await one('SELECT from_id, body, created_at FROM dms WHERE id = ?', r.last_id);
     const unread = await one('SELECT COUNT(*) AS n FROM dms WHERE from_id = ? AND to_id = ? AND is_read = 0', u.id, me);
-    out.push({ user: { id: u.id, name: firstName(u.name), photo: photoUrl(u.photo) }, last: { mine: last.from_id === me, body: last.body, at: Number(last.created_at) }, unread: Number(unread.n) });
+    out.push({ user: { id: u.id, name: firstName(u.name), photo: shownPhoto(u.photo, u.show_photo) }, last: { mine: last.from_id === me, body: last.body, at: Number(last.created_at) }, unread: Number(unread.n) });
   }
   res.json(out);
 }));
@@ -853,7 +858,7 @@ app.get('/api/dm/:userId', auth, wrap(async (req, res) => {
   const rows = await all('SELECT * FROM (SELECT * FROM dms WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ORDER BY id DESC LIMIT 300) t ORDER BY id', me, other.id, other.id, me);
   await run('UPDATE dms SET is_read = 1 WHERE from_id = ? AND to_id = ? AND is_read = 0', other.id, me);
   res.json({
-    user: { id: other.id, name: firstName(other.name), photo: photoUrl(other.photo), demo: Boolean(other.is_demo) },
+    user: { id: other.id, name: firstName(other.name), photo: shownPhoto(other.photo, other.show_photo), demo: Boolean(other.is_demo) },
     can_send: active(req.user) && !other.is_demo && other.status === 'approved',
     messages: rows.map((m) => ({ id: m.id, mine: m.from_id === me, body: m.body, at: Number(m.created_at) })),
   });

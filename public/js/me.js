@@ -126,6 +126,7 @@ function fillForm() {
   for (const k of ['locality', 'tagline', 'bio', 'languages', 'home_city', 'visit_from', 'visit_to']) form[k].value = me[k] || '';
   setResidency(me.residency || 'local');
   form.rate.value = me.rate || 499;
+  form.show_photo.checked = me.show_photo !== false;
   form.activities.value = me.activities.join('|');
   $$('#act-chips .chip').forEach((c) => c.classList.toggle('on', me.activities.includes(c.dataset.v)));
   $('#my-photo').innerHTML = photoHtml(me);
@@ -135,7 +136,7 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(form));
   try {
-    me = await api('/api/me', { method: 'PUT', body: { ...d, activities: d.activities ? d.activities.split('|') : [], rate: Number(d.rate), is_friend: isFriend } });
+    me = await api('/api/me', { method: 'PUT', body: { ...d, activities: d.activities ? d.activities.split('|') : [], rate: Number(d.rate), is_friend: isFriend, show_photo: form.show_photo.checked } });
     showFieldError(form, null);
     toast('Saved ✨');
   } catch (err) { if (!showFieldError(form, err.field, err.message)) toast(err.message, true); }

@@ -349,3 +349,16 @@ nav.top .links a.btn.ghost { border-width: 1.5px; }
 }
 .vibe-ic { width: 64px; height: 64px; margin-bottom: 14px; filter: drop-shadow(0 8px 18px rgba(255, 45, 149, .35)); transition: transform .25s; }
 .card:hover .vibe-ic { transform: rotate(-6deg) scale(1.08); }
+
+/* ---------- line icons */
+.ic { width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; }
+.ic.sm { width: 1em; height: 1em; vertical-align: -0.15em; opacity: .85; }
+.btn .ic { width: 1.1em; height: 1.1em; }
+.act-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; margin-bottom: 12px; color: #fff;
+  background: linear-gradient(135deg, var(--pink), #8a3dff); box-shadow: 0 8px 20px rgba(255, 45, 149, .3); transition: transform .25s; }
+.act-ic .ic { width: 28px; height: 28px; vertical-align: 0; }
+.card:hover .act-ic { transform: rotate(-6deg) scale(1.06); }
+.rule-h { display: flex; align-items: center; gap: 8px; }
+.rule-h .ic { width: 22px; height: 22px; }
+.hero .proof b .ic { width: 26px; height: 26px; vertical-align: 0; }
+.nav-ic .ic { width: 20px; height: 20px; vertical-align: -0.3em; }
