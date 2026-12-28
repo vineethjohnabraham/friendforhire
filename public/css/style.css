@@ -263,3 +263,6 @@ h1, h2, h3 { letter-spacing: -0.025em; font-weight: 800; }
 .sticker { font: 700 13px var(--body); box-shadow: 0 4px 0 #000; }
 .btn { font-weight: 600; letter-spacing: -0.005em; }
 .logo { font-weight: 800; }
+
+nav.top .links a.btn.small { padding: 8px 16px; }
+nav.top .links a.btn.ghost { border-width: 1.5px; }
