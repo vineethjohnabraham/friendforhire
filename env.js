@@ -2,8 +2,10 @@
 // cPanel starts the app directly, without `npm start`) and sets the timezone.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const HERE = path.dirname(fileURLToPath(import.meta.url)); // works on every Node version cPanel offers
 
-const file = path.join(import.meta.dirname, '.env');
+const file = path.join(HERE, '.env');
 if (fs.existsSync(file)) {
   if (typeof process.loadEnvFile === 'function') {
     process.loadEnvFile(file); // values already set by the host win

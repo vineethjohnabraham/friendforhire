@@ -2,6 +2,8 @@
 import './env.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const HERE = path.dirname(fileURLToPath(import.meta.url)); // works on every Node version cPanel offers
 import crypto from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
@@ -19,11 +21,21 @@ const FEE = Number(process.env.JOINING_FEE) || 499;
 // New Year offer: no joining fee for anyone who joins up to and including this date (India time).
 const OFFER_ENDS = process.env.OFFER_ENDS || '2027-01-31';
 const ADMIN_EMAILS = (process.env.ADMIN_EMAIL || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-const PUBLIC = path.join(import.meta.dirname, 'public');
+const PUBLIC = path.join(HERE, 'public');
 
 const offerActive = () => Date.now() <= new Date(`${OFFER_ENDS}T23:59:59+05:30`).getTime();
 
-await initDb();
+try {
+  await initDb();
+} catch (e) {
+  const why = `Database connection failed (${e.code || 'error'}): ${e.message}\nCheck DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, and that the user is added to the database with ALL PRIVILEGES.`;
+  try { fs.appendFileSync(path.join(HERE, 'startup-error.log'), `[${new Date().toISOString()}] ${why}\n\n`); } catch { /* ignore */ }
+  console.error(why);
+  const down = express();
+  down.use((req, res) => res.status(503).send('<!doctype html><meta charset="utf-8"><title>FriendsForHire</title><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h1 style="color:#ff2d95">We\'ll be right back 💖</h1><p>FriendsForHire is getting ready. Please try again in a few minutes.</p></div>'));
+  down.listen(Number(process.env.PORT) || 3000);
+  await new Promise(() => {}); // keep the maintenance page running; fix .env and restart
+}
 setImmediate(() => seedDemo().catch((e) => console.error(e)));
 
 const app = express();

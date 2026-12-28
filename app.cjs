@@ -11,6 +11,9 @@ function logError(err) {
   console.error(text);
 }
 
+const [maj, min] = process.versions.node.split('.').map(Number);
+if (maj < 18) logError(new Error('FriendsForHire needs Node.js 20 or newer. In Setup Node.js App choose version 22.x or 20.x, then Restart.'));
+
 process.on('uncaughtException', (err) => { logError(err); process.exit(1); });
 process.on('unhandledRejection', (err) => { logError(err); process.exit(1); });
 

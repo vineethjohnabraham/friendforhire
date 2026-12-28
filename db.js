@@ -9,8 +9,10 @@
 // All times are stored as milliseconds since 1970 (BIGINT), so both engines behave the same.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const HERE = path.dirname(fileURLToPath(import.meta.url)); // works on every Node version cPanel offers
 
-export const dataDir = process.env.DATA_DIR || path.join(import.meta.dirname, 'data');
+export const dataDir = process.env.DATA_DIR || path.join(HERE, 'data');
 export const uploadDir = path.join(dataDir, 'uploads'); // public profile photos
 export const privateDir = path.join(dataDir, 'private'); // selfies, only admins can see them
 fs.mkdirSync(uploadDir, { recursive: true });
