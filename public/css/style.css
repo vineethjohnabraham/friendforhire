@@ -266,3 +266,6 @@ h1, h2, h3 { letter-spacing: -0.025em; font-weight: 800; }
 
 nav.top .links a.btn.small { padding: 8px 16px; }
 nav.top .links a.btn.ghost { border-width: 1.5px; }
+
+.ph .silhouette { position: absolute; inset: 0; display: grid; place-items: end center; }
+.ph .silhouette svg { width: 78%; fill: rgba(255, 255, 255, 0.14); }

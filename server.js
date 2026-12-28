@@ -13,6 +13,7 @@ import { initDb, one, all, run, uploadDir, privateDir, dialect, isDuplicate, dup
 import { DbStore, sessionSecret } from './session-store.js';
 import { layout, sendLater, sendMail, smtpEnabled, readOutbox, esc, mailStatus } from './mailer.js';
 import * as V from './validate.js';
+import { sampleProfiles } from './samples.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const APP_URL = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -190,7 +191,7 @@ function publicProfile(u) {
     activities: u.activities ? u.activities.split('|') : [],
     rate: u.rate,
     photo: photoUrl(u.photo),
-    verified: { selfie: u.status === 'approved', email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
+    verified: { selfie: u.status === 'approved' && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
     online: u.last_seen && Date.now() - Number(u.last_seen) < 15 * 60e3,
     member_since: Number(u.created_at),
     demo: Boolean(u.is_demo),
@@ -439,6 +440,7 @@ app.get('/api/friends', wrap(async (req, res) => {
 }));
 
 app.get('/api/friends/:id', wrap(async (req, res) => {
+  if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: 'Join free to see full profiles', join: true });
   const u = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND email_verified = 1", Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: 'This friend is not available' });
   const done = await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'completed'", u.id);
@@ -473,6 +475,7 @@ app.post('/api/hires', limit('hire', 20, 60), auth, wrap(async (req, res) => {
     if (b.agree !== true) throw new V.Invalid('agree', 'Please confirm this meetup is strictly platonic and in a public place');
     const f = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND email_verified = 1 AND is_friend = 1", Number(b.friend_id) || 0);
     if (!f || !feeOk(f)) throw new V.Invalid('friend_id', 'This friend is not available');
+    if (f.is_demo) throw new V.Invalid('friend_id', 'This is a sample profile, so it can\'t be hired. Real friends are being verified now!');
     if (f.id === me.id) throw new V.Invalid('friend_id', "You can't hire yourself, bestie");
     const hours = Math.round(Number(b.hours));
     if (!(hours >= 1 && hours <= 6)) throw new V.Invalid('hours', 'Book between 1 and 6 hours');
@@ -594,6 +597,7 @@ app.get('/api/admin/stats', adminOnly, wrap(async (req, res) => {
     users: Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])),
     hires: Object.fromEntries(hires.map((r) => [r.status, Number(r.n)])),
     open_reports: Number(reports.n),
+    samples: Number((await one('SELECT COUNT(*) AS n FROM users WHERE is_demo = 1')).n),
     mail: mailStatus,
     notify: NOTIFY_EMAILS,
   });
@@ -806,11 +810,14 @@ app.post('/review/:id', limit('review', 60, 10), wrap(async (req, res) => {
   res.redirect(303, `/review/${id}?exp=${encodeURIComponent(req.body.exp)}&sig=${encodeURIComponent(req.body.sig)}&done=${encodeURIComponent(msg)}`);
 }));
 
+app.post('/api/admin/samples/add', adminOnly, wrap(async (req, res) => res.json({ ok: true, added: await addSamples() })));
+app.post('/api/admin/samples/remove', adminOnly, wrap(async (req, res) => res.json({ ok: true, removed: await removeSamples() })));
+
 // Sends a test email right now and reports the exact error, to sort out mail settings.
 app.post('/api/admin/test-email', adminOnly, wrap(async (req, res) => {
   const to = String(req.body?.to || '').trim();
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return res.status(400).json({ error: 'Enter an email address' });
-  if (!smtpEnabled) return res.status(400).json({ error: 'SMTP_HOST is not set, so no email can be sent. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart.' });
+  if (!smtpEnabled) return res.status(400).json({ error: 'This server has no way to send email: SMTP_HOST is not set and sendmail was not found. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart.' });
   try {
     await sendMail({ to, subject: 'Test email from FriendForHire ✅', ...layout({ heading: 'Email works! 🎉', intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: 'Open admin', url: `${APP_URL}/admin` }) });
     res.json({ ok: true });
@@ -847,44 +854,37 @@ app.listen(PORT, () => {
   console.log(`FriendForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ', SMTP on' : ', emails → /dev/outbox'})`);
 });
 
-// ---------------------------------------------------------------- sample friends
-// SEED_DEMO=true fills an empty database with sample friends so the site looks alive
-// while you demo it. They can't log in and get no emails. Delete them before launch.
+// ---------------------------------------------------------------- sample profiles
+// 50 sample members without photos (see samples.js). Added on start when SEED_DEMO=true and
+// none exist yet, or with the buttons on the admin page. They can't log in or get emails.
+async function addSamples() {
+  const have = await one('SELECT COUNT(*) AS n FROM users WHERE is_demo = 1');
+  if (Number(have.n) > 0) return 0;
+  const hash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 4);
+  const now = Date.now();
+  let added = 0;
+  for (const [i, p] of sampleProfiles().entries()) {
+    try {
+      await run(`INSERT INTO users (email, password_hash, name, gender, dob, phone, photo, locality, residency, home_city, visit_from, visit_to,
+        tagline, bio, languages, activities, rate, is_friend, email_verified, status, fee_status, is_demo, last_seen, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'approved', 'waived', 1, ?, ?)`,
+      `sample+${i + 1}@friendforhire.in`, hash, p.name, p.gender, p.dob, `9000000${String(i + 1).padStart(3, '0')}`, p.locality, p.residency,
+      p.home_city, p.visit_from, p.visit_to, p.tagline, p.bio, p.languages, p.activities, p.rate,
+      p.online ? now - i * 30e3 : now - (2 + i) * 3600e3, now - i * 864e5);
+      added++;
+    } catch (e) { if (!isDuplicate(e)) throw e; }
+  }
+  return added;
+}
+
+async function removeSamples() {
+  const rows = await all('SELECT * FROM users WHERE is_demo = 1');
+  for (const u of rows) await deleteMember(u);
+  return rows.length;
+}
+
 async function seedDemo() {
   if (process.env.SEED_DEMO !== 'true') return;
-  const n = await one('SELECT COUNT(*) AS n FROM users');
-  if (Number(n.n) > 0) return;
-  const people = [
-    ['Aarav Sharma', 'boy', 'Koramangala', 'Your go-to cafe hopping & board games buddy ☕🎲', 'Product designer by day, filter-coffee critic by night. I know every hidden cafe in Kora and I will absolutely beat you at Catan.', 'Cafe hopping|Board games|Coffee & chats', 499, 'English, Hindi, Kannada'],
-    ['Diya Menon', 'girl', 'Indiranagar', 'Thrift queen + concert plus-one 🎶', 'I will help you find the perfect fit on Commercial Street and scream lyrics with you at any gig. Strictly besties energy only.', 'Shopping buddy|Concert / event plus-one|Foodie trail', 699, 'English, Malayalam, Hindi'],
-    ['Kabir Rao', 'boy', 'HSR Layout', 'Gym, runs & protein-shake pep talks 💪', 'Marathoner and certified hype man. Looking for a consistent workout partner? I show up at 6am, no excuses.', 'Gym / run buddy|Trekking / day trip|Sports match buddy', 399, 'English, Telugu'],
-    ['Ananya Iyer', 'girl', 'Jayanagar', 'Bookworm who loves long walks & deep talks 📚', 'Literature grad, tea over coffee always. Let us walk around Lalbagh, talk books and life. I am a great listener.', 'Book club|Just listen & talk|City walk & sightseeing', 449, 'English, Tamil, Kannada'],
-    ['Rohan Gupta', 'boy', 'Whitefield', 'Gamer & movie marathon buddy 🎮🍿', 'PS5 + PC gamer. Will watch the new Marvel release with you on day one and debate it for hours after.', 'Gaming|Movie buddy|Coffee & chats', 349, 'English, Hindi'],
-    ['Meera Shetty', 'girl', 'Malleshwaram', 'Foodie trail guide — dosa to dessert 🥞', 'Born and raised in Bangalore. I will take you to the 70-year-old darshinis and the newest dessert bars in one evening.', 'Foodie trail|City walk & sightseeing|Photography walk', 599, 'Kannada, English, Tulu'],
-    ['Ishaan Verma', 'boy', 'Indiranagar', 'New to Bangalore? I got you 🗺️', 'Moved here 4 years ago with zero friends. Now I help newcomers find their people, their pubs-for-mocktails and their weekend plans.', 'City walk & sightseeing|Concert / event plus-one|Coffee & chats', 549, 'English, Hindi, Punjabi'],
-    ['Sara Fernandes', 'girl', 'Frazer Town', 'Photography walks & golden hour hunts 📸', 'I shoot street photography around old Bangalore. Bring your phone or camera and let us make your Insta grid pop.', 'Photography walk|Cafe hopping|Language practice', 649, 'English, Konkani, Hindi'],
-    ['Aditya Kulkarni', 'boy', 'Electronic City', 'Study + co-working buddy for focused days 💻', 'Prepping for GRE? Need body-doubling to finish that side project? I am your accountability partner.', 'Study / co-working buddy|Coffee & chats|Board games', 299, 'English, Marathi, Hindi'],
-    ['Nisha Reddy', 'girl', 'Hebbal', 'Trek planner & weekend escape buddy ⛰️', 'Nandi Hills sunrise? Skandagiri? I have done them all and I plan the safest group day trips.', 'Trekking / day trip|Gym / run buddy|Photography walk', 799, 'Telugu, English, Kannada'],
-    ['Zoya Khan', 'girl', 'BTM Layout', 'Wedding plus-one who knows every dance step 💃', 'Need someone to make that family wedding less awkward? I am chatty, dress well and will hype the sangeet. Totally platonic, always.', 'Wedding / party plus-one (platonic)|Shopping buddy|Just listen & talk', 999, 'Hindi, Urdu, English'],
-    ['Arjun Nair', 'nonbinary', 'Bellandur', 'Cricket match buddy & chill chats 🏏', 'RCB forever. Let us catch a match at Chinnaswamy or a screening and talk strategy over chai.', 'Sports match buddy|Coffee & chats|Gaming', 399, 'English, Malayalam'],
-  ];
-  const now = Date.now();
-  const hash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 4);
-  let i = 0;
-  // Placeholder portraits from randomuser.me (made for mock profiles). Labelled as samples on the site.
-  const PORTRAITS = [32, 44, 75, 65, 46, 68, 52, 90, 36, 79, 85, 22];
-  const HOMES = ['Bengaluru', 'Kochi, Kerala', 'Hyderabad, Telangana', 'Chennai, Tamil Nadu', 'Delhi', 'Mangaluru, Karnataka', 'Mumbai, Maharashtra', 'Goa', 'Pune, Maharashtra', 'Vijayawada, Andhra Pradesh', 'Lucknow, Uttar Pradesh', 'Kozhikode, Kerala'];
-  const today = V.todayIST();
-  const plus = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  for (const [name, gender, locality, tagline, bio, acts, rate, languages] of people) {
-    i++;
-    const visiting = i === 8 || i === 11;
-    const portrait = `https://randomuser.me/api/portraits/${gender === 'girl' ? 'women' : 'men'}/${PORTRAITS[i - 1]}.jpg`;
-    await run(`INSERT INTO users (email, password_hash, name, gender, dob, phone, photo, locality, residency, home_city, visit_from, visit_to, tagline, bio, languages, activities, rate,
-      is_friend, email_verified, status, fee_status, is_demo, last_seen, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'approved', 'waived', 1, ?, ?)`,
-    `demo+${i}@friendforhire.in`, hash, name, gender, `${1996 + (i % 8)}-0${1 + (i % 9)}-1${i % 9}`, `90000000${String(i).padStart(2, '0')}`, portrait,
-    locality, visiting ? 'visiting' : 'local', HOMES[i - 1], visiting ? today : null, visiting ? plus(i === 8 ? 10 : 21) : null, tagline, bio, languages, acts, rate, i % 3 ? now - i * 60e3 : now - 864e5, now - i * 864e5);
-  }
-  console.log(`Added ${people.length} sample friends (SEED_DEMO=true)`);
+  const n = await addSamples();
+  if (n) console.log(`Added ${n} sample profiles (SEED_DEMO=true)`);
 }

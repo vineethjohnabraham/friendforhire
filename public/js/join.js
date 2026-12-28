@@ -1,7 +1,9 @@
 import { $, $$, api, chrome, toast, showFieldError, squareJpeg, loadFileImage, esc, inr, residencySwitch } from './app.js';
 
 const cfg = await chrome();
-if (cfg.me) location.href = '/me';
+const nextUrl = new URLSearchParams(location.search).get('next');
+if (cfg.me) location.href = nextUrl?.startsWith('/') ? nextUrl : '/me';
+if (nextUrl) $('#why-join').classList.remove('hidden');
 const form = $('#join');
 const STEPS = 6;
 let step = 1;

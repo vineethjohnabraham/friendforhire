@@ -1,6 +1,8 @@
 // Email, sent from hello@friendforhire.in.
-// - With SMTP_HOST set (live site): real email through the cPanel mailbox.
-// - Without it (your computer): emails are saved to data/outbox and shown at /dev/outbox.
+// - SMTP_HOST set: sends through the hello@ mailbox on the mail server.
+// - If SMTP isn't set or fails, and the server has sendmail (cPanel always does), sends
+//   through the server's own mailer instead, so emails still go out.
+// - Neither (your own computer): emails are saved to data/outbox and shown at /dev/outbox.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -9,18 +11,34 @@ import { dataDir } from './db.js';
 
 const outboxDir = path.join(dataDir, 'outbox');
 const FROM = process.env.MAIL_FROM || 'FriendForHire <hello@friendforhire.in>';
-export const smtpEnabled = Boolean(process.env.SMTP_HOST);
+const SENDMAIL = ['/usr/sbin/sendmail', '/usr/lib/sendmail'].find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+const ENVELOPE = (FROM.match(/<([^>]+)>/)?.[1] || FROM).trim();
 
-export const mailStatus = { enabled: smtpEnabled, host: process.env.SMTP_HOST || '', port: Number(process.env.SMTP_PORT) || 465, user: process.env.SMTP_USER || 'hello@friendforhire.in', from: FROM, check: smtpEnabled ? 'checking…' : 'SMTP_HOST is not set, so emails are NOT sent (they are only saved to data/outbox)' };
-
-const transport = smtpEnabled
+const smtp = process.env.SMTP_HOST && process.env.MAIL_TRANSPORT !== 'sendmail'
   ? nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT) || 465,
       secure: process.env.SMTP_SECURE === 'true' || (Number(process.env.SMTP_PORT) || 465) === 465,
-      auth: { user: process.env.SMTP_USER || 'hello@friendforhire.in', pass: process.env.SMTP_PASS },
+      auth: { user: process.env.SMTP_USER || ENVELOPE, pass: process.env.SMTP_PASS },
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
     })
   : null;
+const sendmail = SENDMAIL && process.env.MAIL_TRANSPORT !== 'smtp'
+  ? nodemailer.createTransport({ sendmail: true, path: SENDMAIL, newline: 'unix', args: ['-f', ENVELOPE] })
+  : null;
+
+/** True when emails really go out (SMTP or the server's sendmail). */
+export const smtpEnabled = Boolean(smtp || sendmail);
+
+export const mailStatus = {
+  enabled: smtpEnabled,
+  host: smtp ? process.env.SMTP_HOST : sendmail ? `server sendmail (${SENDMAIL})` : '',
+  port: Number(process.env.SMTP_PORT) || 465,
+  user: process.env.SMTP_USER || ENVELOPE,
+  from: FROM,
+  check: smtp ? 'checking…' : sendmail ? `Sending through the server's sendmail (${SENDMAIL}). SMTP_HOST is not set.` : 'No way to send: SMTP_HOST is not set and there is no sendmail. Emails are only saved to data/outbox.',
+};
 
 export function mailLog(line) {
   try {
@@ -53,15 +71,30 @@ ${outro ? `<p style="margin:20px 0 24px;font-size:14px;color:#9a9aad;line-height
 }
 
 export async function sendMail({ to, subject, html, text, attachments }) {
-  if (transport) {
-    try {
-      await transport.sendMail({ from: FROM, replyTo: FROM, to, subject, html, text, attachments });
-      mailLog(`sent     to ${to}: ${subject}`);
-    } catch (e) {
-      mailLog(`FAILED   to ${to}: ${subject} — ${e.code || ''} ${e.message}`);
-      throw e;
+  const msg = { from: FROM, replyTo: FROM, to, subject, html, text, attachments };
+  if (smtp || sendmail) {
+    let firstError;
+    if (smtp) {
+      try {
+        await smtp.sendMail(msg);
+        mailLog(`sent     to ${to} via SMTP: ${subject}`);
+        return;
+      } catch (e) {
+        firstError = e;
+        mailLog(`FAILED   to ${to} via SMTP ${process.env.SMTP_HOST}: ${subject} — ${e.code || ''} ${e.response || e.message}`);
+      }
     }
-    return;
+    if (sendmail) {
+      try {
+        await sendmail.sendMail({ ...msg, envelope: { from: ENVELOPE, to } });
+        mailLog(`sent     to ${to} via sendmail${firstError ? ' (SMTP failed)' : ''}: ${subject}`);
+        return;
+      } catch (e) {
+        mailLog(`FAILED   to ${to} via sendmail: ${subject} — ${e.code || ''} ${e.message}`);
+        throw firstError || e;
+      }
+    }
+    throw firstError;
   }
   fs.mkdirSync(outboxDir, { recursive: true });
   const at = new Date().toISOString();
@@ -83,11 +116,14 @@ export function readOutbox() {
 }
 
 // On start, log in to the mail server once and note the result in data/mail.log and on the admin page.
-if (transport) {
-  transport.verify().then(
+if (smtp) {
+  smtp.verify().then(
     () => { mailStatus.check = 'OK: logged in to the mail server'; mailLog(`smtp ok   ${mailStatus.host}:${mailStatus.port} as ${mailStatus.user}`); },
-    (e) => { mailStatus.check = `FAILED: ${e.code || ''} ${e.message}`; mailLog(`smtp FAIL ${mailStatus.host}:${mailStatus.port} as ${mailStatus.user}: ${e.code || ''} ${e.message}`); },
+    (e) => {
+      mailStatus.check = `SMTP login FAILED: ${e.code || ''} ${e.response || e.message}${sendmail ? " — using the server's sendmail instead" : ''}`;
+      mailLog(`smtp FAIL ${mailStatus.host}:${mailStatus.port} as ${mailStatus.user}: ${e.code || ''} ${e.response || e.message}`);
+    },
   );
-} else if (process.env.NODE_ENV === 'production') {
-  mailLog('WARNING  SMTP_HOST is not set: emails are saved to data/outbox and nobody receives them');
+} else if (!sendmail && process.env.NODE_ENV === 'production') {
+  mailLog('WARNING  no SMTP_HOST and no sendmail: emails are saved to data/outbox and nobody receives them');
 }

@@ -59428,7 +59428,7 @@ var require_sendmail_transport = __commonJS({
         let envelope = mail.data.envelope || mail.message.getEnvelope();
         let messageId = mail.message.messageId();
         let args;
-        let sendmail;
+        let sendmail2;
         let returned;
         const hasInvalidAddresses = [].concat(envelope.from || []).concat(envelope.to || []).some((addr) => /^-/.test(addr));
         if (hasInvalidAddresses) {
@@ -59457,7 +59457,7 @@ var require_sendmail_transport = __commonJS({
           }
         };
         try {
-          sendmail = this._spawn(this.path, args);
+          sendmail2 = this._spawn(this.path, args);
         } catch (E) {
           this.logger.error(
             {
@@ -59470,8 +59470,8 @@ var require_sendmail_transport = __commonJS({
           );
           return callback(E);
         }
-        if (sendmail) {
-          sendmail.on("error", (err) => {
+        if (sendmail2) {
+          sendmail2.on("error", (err) => {
             this.logger.error(
               {
                 err,
@@ -59484,7 +59484,7 @@ var require_sendmail_transport = __commonJS({
             );
             callback(err);
           });
-          sendmail.once("exit", (code) => {
+          sendmail2.once("exit", (code) => {
             if (!code) {
               return callback();
             }
@@ -59506,8 +59506,8 @@ var require_sendmail_transport = __commonJS({
             );
             callback(err);
           });
-          sendmail.once("close", callback);
-          sendmail.stdin.on("error", (err) => {
+          sendmail2.once("close", callback);
+          sendmail2.stdin.on("error", (err) => {
             this.logger.error(
               {
                 err,
@@ -59545,10 +59545,10 @@ var require_sendmail_transport = __commonJS({
               messageId,
               err.message
             );
-            sendmail.kill("SIGINT");
+            sendmail2.kill("SIGINT");
             callback(err);
           });
-          sourceStream.pipe(sendmail.stdin);
+          sourceStream.pipe(sendmail2.stdin);
         } else {
           return callback(new Error("sendmail was not found"));
         }
@@ -62102,14 +62102,32 @@ import path4 from "node:path";
 import crypto3 from "node:crypto";
 var outboxDir = path4.join(dataDir, "outbox");
 var FROM = process.env.MAIL_FROM || "FriendForHire <hello@friendforhire.in>";
-var smtpEnabled = Boolean(process.env.SMTP_HOST);
-var mailStatus = { enabled: smtpEnabled, host: process.env.SMTP_HOST || "", port: Number(process.env.SMTP_PORT) || 465, user: process.env.SMTP_USER || "hello@friendforhire.in", from: FROM, check: smtpEnabled ? "checking\u2026" : "SMTP_HOST is not set, so emails are NOT sent (they are only saved to data/outbox)" };
-var transport = smtpEnabled ? import_nodemailer.default.createTransport({
+var SENDMAIL = ["/usr/sbin/sendmail", "/usr/lib/sendmail"].find((p) => {
+  try {
+    return fs4.existsSync(p);
+  } catch {
+    return false;
+  }
+});
+var ENVELOPE = (FROM.match(/<([^>]+)>/)?.[1] || FROM).trim();
+var smtp = process.env.SMTP_HOST && process.env.MAIL_TRANSPORT !== "sendmail" ? import_nodemailer.default.createTransport({
   host: process.env.SMTP_HOST,
   port: Number(process.env.SMTP_PORT) || 465,
   secure: process.env.SMTP_SECURE === "true" || (Number(process.env.SMTP_PORT) || 465) === 465,
-  auth: { user: process.env.SMTP_USER || "hello@friendforhire.in", pass: process.env.SMTP_PASS }
+  auth: { user: process.env.SMTP_USER || ENVELOPE, pass: process.env.SMTP_PASS },
+  connectionTimeout: 15e3,
+  greetingTimeout: 15e3
 }) : null;
+var sendmail = SENDMAIL && process.env.MAIL_TRANSPORT !== "smtp" ? import_nodemailer.default.createTransport({ sendmail: true, path: SENDMAIL, newline: "unix", args: ["-f", ENVELOPE] }) : null;
+var smtpEnabled = Boolean(smtp || sendmail);
+var mailStatus = {
+  enabled: smtpEnabled,
+  host: smtp ? process.env.SMTP_HOST : sendmail ? `server sendmail (${SENDMAIL})` : "",
+  port: Number(process.env.SMTP_PORT) || 465,
+  user: process.env.SMTP_USER || ENVELOPE,
+  from: FROM,
+  check: smtp ? "checking\u2026" : sendmail ? `Sending through the server's sendmail (${SENDMAIL}). SMTP_HOST is not set.` : "No way to send: SMTP_HOST is not set and there is no sendmail. Emails are only saved to data/outbox."
+};
 function mailLog(line) {
   try {
     const file2 = path4.join(dataDir, "mail.log");
@@ -62147,15 +62165,30 @@ ${url ? `${button}: ${url}
   return { html, text: text2 };
 }
 async function sendMail({ to, subject, html, text: text2, attachments }) {
-  if (transport) {
-    try {
-      await transport.sendMail({ from: FROM, replyTo: FROM, to, subject, html, text: text2, attachments });
-      mailLog(`sent     to ${to}: ${subject}`);
-    } catch (e) {
-      mailLog(`FAILED   to ${to}: ${subject} \u2014 ${e.code || ""} ${e.message}`);
-      throw e;
+  const msg = { from: FROM, replyTo: FROM, to, subject, html, text: text2, attachments };
+  if (smtp || sendmail) {
+    let firstError;
+    if (smtp) {
+      try {
+        await smtp.sendMail(msg);
+        mailLog(`sent     to ${to} via SMTP: ${subject}`);
+        return;
+      } catch (e) {
+        firstError = e;
+        mailLog(`FAILED   to ${to} via SMTP ${process.env.SMTP_HOST}: ${subject} \u2014 ${e.code || ""} ${e.response || e.message}`);
+      }
     }
-    return;
+    if (sendmail) {
+      try {
+        await sendmail.sendMail({ ...msg, envelope: { from: ENVELOPE, to } });
+        mailLog(`sent     to ${to} via sendmail${firstError ? " (SMTP failed)" : ""}: ${subject}`);
+        return;
+      } catch (e) {
+        mailLog(`FAILED   to ${to} via sendmail: ${subject} \u2014 ${e.code || ""} ${e.message}`);
+        throw firstError || e;
+      }
+    }
+    throw firstError;
   }
   fs4.mkdirSync(outboxDir, { recursive: true });
   const at = (/* @__PURE__ */ new Date()).toISOString();
@@ -62172,19 +62205,19 @@ function readOutbox() {
   if (!fs4.existsSync(outboxDir)) return [];
   return fs4.readdirSync(outboxDir).sort().reverse().slice(0, 50).map((f) => JSON.parse(fs4.readFileSync(path4.join(outboxDir, f), "utf8")));
 }
-if (transport) {
-  transport.verify().then(
+if (smtp) {
+  smtp.verify().then(
     () => {
       mailStatus.check = "OK: logged in to the mail server";
       mailLog(`smtp ok   ${mailStatus.host}:${mailStatus.port} as ${mailStatus.user}`);
     },
     (e) => {
-      mailStatus.check = `FAILED: ${e.code || ""} ${e.message}`;
-      mailLog(`smtp FAIL ${mailStatus.host}:${mailStatus.port} as ${mailStatus.user}: ${e.code || ""} ${e.message}`);
+      mailStatus.check = `SMTP login FAILED: ${e.code || ""} ${e.response || e.message}${sendmail ? " \u2014 using the server's sendmail instead" : ""}`;
+      mailLog(`smtp FAIL ${mailStatus.host}:${mailStatus.port} as ${mailStatus.user}: ${e.code || ""} ${e.response || e.message}`);
     }
   );
-} else if (process.env.NODE_ENV === "production") {
-  mailLog("WARNING  SMTP_HOST is not set: emails are saved to data/outbox and nobody receives them");
+} else if (!sendmail && process.env.NODE_ENV === "production") {
+  mailLog("WARNING  no SMTP_HOST and no sendmail: emails are saved to data/outbox and nobody receives them");
 }
 
 // validate.js
@@ -62490,6 +62523,185 @@ function visit(from, to) {
   return { visit_from: f, visit_to: t };
 }
 
+// samples.js
+var BOYS = [
+  "Aarav Sharma",
+  "Rohan Gupta",
+  "Kabir Rao",
+  "Ishaan Verma",
+  "Aditya Kulkarni",
+  "Arjun Nair",
+  "Vihaan Reddy",
+  "Siddharth Iyer",
+  "Karthik Menon",
+  "Rahul Shetty",
+  "Nikhil Joshi",
+  "Pranav Hegde",
+  "Varun Pillai",
+  "Aniket Desai",
+  "Harsh Agarwal",
+  "Rishi Bhat",
+  "Dev Malhotra",
+  "Yash Patil",
+  "Akash Gowda",
+  "Manav Kapoor",
+  "Tejas Rao",
+  "Sahil Khan",
+  "Kunal Mehta",
+  "Abhishek Naidu",
+  "Neel Fernandes"
+];
+var GIRLS = [
+  "Diya Menon",
+  "Ananya Iyer",
+  "Meera Shetty",
+  "Sara Fernandes",
+  "Nisha Reddy",
+  "Zoya Khan",
+  "Priya Nair",
+  "Aditi Rao",
+  "Kavya Hegde",
+  "Riya Sharma",
+  "Sneha Kulkarni",
+  "Pooja Gowda",
+  "Tanvi Joshi",
+  "Ishita Kapoor",
+  "Shreya Pillai",
+  "Aisha Siddiqui",
+  "Neha Bhat",
+  "Divya Naidu",
+  "Mansi Desai",
+  "Trisha Das",
+  "Lavanya Raj",
+  "Rhea Dsouza",
+  "Simran Kaur",
+  "Anjali Patil",
+  "Maya Krishnan"
+];
+var HOMES = [
+  "Bengaluru",
+  "Bengaluru",
+  "Bengaluru",
+  "Mysuru, Karnataka",
+  "Mangaluru, Karnataka",
+  "Kochi, Kerala",
+  "Chennai, Tamil Nadu",
+  "Hyderabad, Telangana",
+  "Pune, Maharashtra",
+  "Mumbai, Maharashtra",
+  "Delhi",
+  "Kolkata, West Bengal",
+  "Goa",
+  "Jaipur, Rajasthan",
+  "Lucknow, Uttar Pradesh",
+  "Ahmedabad, Gujarat",
+  "Chandigarh",
+  "Bhubaneswar, Odisha"
+];
+var LANGS = [
+  "English, Hindi",
+  "English, Kannada",
+  "English, Hindi, Kannada",
+  "English, Tamil",
+  "English, Malayalam",
+  "English, Telugu",
+  "English, Marathi, Hindi",
+  "English, Bengali",
+  "English, Konkani",
+  "English, Urdu, Hindi"
+];
+var OPENERS = [
+  "Cafe hopper and weekend explorer",
+  "Product designer who loves long walks",
+  "Software engineer by day, foodie by night",
+  "Bookworm and board-game nerd",
+  "Fitness fan and early riser",
+  "Music lover who never misses a gig",
+  "Amateur photographer",
+  "New-ish to Bangalore and loving it",
+  "Born-and-raised Bangalorean",
+  "Marketing person with too many hobbies",
+  "Grad student and chai addict",
+  "Travel lover and city-walk planner",
+  "Gamer and movie buff",
+  "Startup person who needs a break from screens",
+  "Teacher who loves good conversation"
+];
+var MIDDLES = [
+  "I know the best filter coffee spots and hidden bookstores.",
+  "I'm a great listener and easy to talk to.",
+  "Happy to show visitors around the city like a local.",
+  "I always have a plan for the weekend, or happily join yours.",
+  "I love trying new food places and finding the best dosa in town.",
+  "I'm the friend who will hype you up and make sure you have fun.",
+  "Perfect company for a movie, a match or a museum.",
+  "Let's explore Cubbon Park, Church Street or a new cafe together."
+];
+var CLOSERS = [
+  "Strictly platonic, always friendly. \u{1F91D}",
+  "Good vibes and good conversation only. \u2728",
+  "Public places, good times, zero drama. \u{1F496}",
+  "Let's hang out and have a great time as friends. \u{1F64C}",
+  "Respectful, punctual and fun. \u{1F60A}"
+];
+var TAGS = (a) => ({
+  "Coffee & chats": "Your coffee & conversation buddy \u2615",
+  "Movie buddy": "First-day-first-show movie buddy \u{1F37F}",
+  "Cafe hopping": "Cafe hopping across Bengaluru \u{1F9CB}",
+  "Shopping buddy": "Honest shopping buddy \u{1F6CD}\uFE0F",
+  "Foodie trail": "Foodie trail guide \u{1F958}",
+  "Bengaluru city tour": "Your local Bengaluru guide \u{1F6FA}",
+  "Local guide for visitors": "Visiting? I'll show you around \u{1F9ED}",
+  "Concert / event plus-one": "Gig & event plus-one \u{1F3A4}",
+  "Gym / run buddy": "Gym & run buddy \u{1F4AA}",
+  "Gaming": "Gaming buddy \u{1F3AE}",
+  "Board games": "Board game night regular \u{1F3B2}",
+  "Trekking / day trip": "Day-trip & trek planner \u26F0\uFE0F",
+  "Photography walk": "Photo-walk partner \u{1F4F8}",
+  "Book club": "Book club & bookstore buddy \u{1F4DA}",
+  "Just listen & talk": "A good listener, always \u{1FAF6}"
+})[a] || `${a} buddy \u2728`;
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = s * 1664525 + 1013904223 >>> 0;
+    return s / 2 ** 32;
+  };
+}
+function sampleProfiles(today) {
+  const r = rng(2027);
+  const pick = (arr) => arr[Math.floor(r() * arr.length)];
+  const plusDays = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const people = [];
+  for (let i = 0; i < 50; i++) {
+    const girl = i % 2 === 1;
+    const name2 = (girl ? GIRLS : BOYS)[Math.floor(i / 2)];
+    const acts = [.../* @__PURE__ */ new Set([pick(ACTIVITIES), pick(ACTIVITIES), pick(ACTIVITIES), pick(ACTIVITIES)])].slice(0, 2 + Math.floor(r() * 3));
+    const visiting = i % 7 === 3;
+    const home = visiting ? pick(HOMES.filter((h) => h !== "Bengaluru")) : pick(HOMES);
+    const age2 = 21 + Math.floor(r() * 14);
+    const dob2 = `${(/* @__PURE__ */ new Date()).getFullYear() - age2 - 1}-${String(1 + Math.floor(r() * 12)).padStart(2, "0")}-${String(1 + Math.floor(r() * 27)).padStart(2, "0")}`;
+    const start = visiting ? Math.floor(r() * 5) : 0;
+    people.push({
+      name: name2,
+      gender: girl ? "girl" : "boy",
+      dob: dob2,
+      locality: pick(LOCALITIES),
+      residency: visiting ? "visiting" : "local",
+      home_city: home,
+      visit_from: visiting ? plusDays(start) : null,
+      visit_to: visiting ? plusDays(start + 5 + Math.floor(r() * 20)) : null,
+      tagline: TAGS(acts[0]),
+      bio: `${pick(OPENERS)}. ${pick(MIDDLES)} ${pick(CLOSERS)}`,
+      languages: pick(LANGS),
+      activities: acts.join("|"),
+      rate: 249 + Math.floor(r() * 16) * 50,
+      online: r() < 0.35
+    });
+  }
+  return people;
+}
+
 // server.js
 var HERE3 = path5.dirname(fileURLToPath3(import.meta.url));
 var PORT = Number(process.env.PORT) || 3e3;
@@ -62655,7 +62867,7 @@ function publicProfile(u) {
     activities: u.activities ? u.activities.split("|") : [],
     rate: u.rate,
     photo: photoUrl(u.photo),
-    verified: { selfie: u.status === "approved", email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
+    verified: { selfie: u.status === "approved" && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
     online: u.last_seen && Date.now() - Number(u.last_seen) < 15 * 6e4,
     member_since: Number(u.created_at),
     demo: Boolean(u.is_demo)
@@ -62933,6 +63145,7 @@ app.get("/api/friends", wrap(async (req, res) => {
   res.json(rows.map(publicProfile));
 }));
 app.get("/api/friends/:id", wrap(async (req, res) => {
+  if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: "Join free to see full profiles", join: true });
   const u = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND email_verified = 1", Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: "This friend is not available" });
   const done = await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'completed'", u.id);
@@ -62970,6 +63183,7 @@ app.post("/api/hires", limit("hire", 20, 60), auth, wrap(async (req, res) => {
     if (b.agree !== true) throw new Invalid("agree", "Please confirm this meetup is strictly platonic and in a public place");
     const f = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND email_verified = 1 AND is_friend = 1", Number(b.friend_id) || 0);
     if (!f || !feeOk(f)) throw new Invalid("friend_id", "This friend is not available");
+    if (f.is_demo) throw new Invalid("friend_id", "This is a sample profile, so it can't be hired. Real friends are being verified now!");
     if (f.id === me.id) throw new Invalid("friend_id", "You can't hire yourself, bestie");
     const hours = Math.round(Number(b.hours));
     if (!(hours >= 1 && hours <= 6)) throw new Invalid("hours", "Book between 1 and 6 hours");
@@ -63091,6 +63305,7 @@ app.get("/api/admin/stats", adminOnly, wrap(async (req, res) => {
     users: Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])),
     hires: Object.fromEntries(hires.map((r) => [r.status, Number(r.n)])),
     open_reports: Number(reports.n),
+    samples: Number((await one("SELECT COUNT(*) AS n FROM users WHERE is_demo = 1")).n),
     mail: mailStatus,
     notify: NOTIFY_EMAILS
   });
@@ -63307,10 +63522,12 @@ app.post("/review/:id", limit("review", 60, 10), wrap(async (req, res) => {
   const msg = action === "approve" ? `${firstName(u.name)} is approved and has been emailed.` : `${firstName(u.name)} was rejected and told why.`;
   res.redirect(303, `/review/${id}?exp=${encodeURIComponent(req.body.exp)}&sig=${encodeURIComponent(req.body.sig)}&done=${encodeURIComponent(msg)}`);
 }));
+app.post("/api/admin/samples/add", adminOnly, wrap(async (req, res) => res.json({ ok: true, added: await addSamples() })));
+app.post("/api/admin/samples/remove", adminOnly, wrap(async (req, res) => res.json({ ok: true, removed: await removeSamples() })));
 app.post("/api/admin/test-email", adminOnly, wrap(async (req, res) => {
   const to = String(req.body?.to || "").trim();
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return res.status(400).json({ error: "Enter an email address" });
-  if (!smtpEnabled) return res.status(400).json({ error: "SMTP_HOST is not set, so no email can be sent. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart." });
+  if (!smtpEnabled) return res.status(400).json({ error: "This server has no way to send email: SMTP_HOST is not set and sendmail was not found. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS, then restart." });
   try {
     await sendMail({ to, subject: "Test email from FriendForHire \u2705", ...layout({ heading: "Email works! \u{1F389}", intro: `This test was sent from ${mailStatus.from} through ${mailStatus.host}.`, button: "Open admin", url: `${APP_URL}/admin` }) });
     res.json({ ok: true });
@@ -63340,61 +63557,53 @@ app.use((err, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`FriendForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ", SMTP on" : ", emails \u2192 /dev/outbox"})`);
 });
+async function addSamples() {
+  const have = await one("SELECT COUNT(*) AS n FROM users WHERE is_demo = 1");
+  if (Number(have.n) > 0) return 0;
+  const hash2 = await bcryptjs_default.hash(crypto4.randomBytes(24).toString("hex"), 4);
+  const now = Date.now();
+  let added = 0;
+  for (const [i, p] of sampleProfiles().entries()) {
+    try {
+      await run(
+        `INSERT INTO users (email, password_hash, name, gender, dob, phone, photo, locality, residency, home_city, visit_from, visit_to,
+        tagline, bio, languages, activities, rate, is_friend, email_verified, status, fee_status, is_demo, last_seen, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'approved', 'waived', 1, ?, ?)`,
+        `sample+${i + 1}@friendforhire.in`,
+        hash2,
+        p.name,
+        p.gender,
+        p.dob,
+        `9000000${String(i + 1).padStart(3, "0")}`,
+        p.locality,
+        p.residency,
+        p.home_city,
+        p.visit_from,
+        p.visit_to,
+        p.tagline,
+        p.bio,
+        p.languages,
+        p.activities,
+        p.rate,
+        p.online ? now - i * 3e4 : now - (2 + i) * 36e5,
+        now - i * 864e5
+      );
+      added++;
+    } catch (e) {
+      if (!isDuplicate(e)) throw e;
+    }
+  }
+  return added;
+}
+async function removeSamples() {
+  const rows = await all("SELECT * FROM users WHERE is_demo = 1");
+  for (const u of rows) await deleteMember(u);
+  return rows.length;
+}
 async function seedDemo() {
   if (process.env.SEED_DEMO !== "true") return;
-  const n = await one("SELECT COUNT(*) AS n FROM users");
-  if (Number(n.n) > 0) return;
-  const people = [
-    ["Aarav Sharma", "boy", "Koramangala", "Your go-to cafe hopping & board games buddy \u2615\u{1F3B2}", "Product designer by day, filter-coffee critic by night. I know every hidden cafe in Kora and I will absolutely beat you at Catan.", "Cafe hopping|Board games|Coffee & chats", 499, "English, Hindi, Kannada"],
-    ["Diya Menon", "girl", "Indiranagar", "Thrift queen + concert plus-one \u{1F3B6}", "I will help you find the perfect fit on Commercial Street and scream lyrics with you at any gig. Strictly besties energy only.", "Shopping buddy|Concert / event plus-one|Foodie trail", 699, "English, Malayalam, Hindi"],
-    ["Kabir Rao", "boy", "HSR Layout", "Gym, runs & protein-shake pep talks \u{1F4AA}", "Marathoner and certified hype man. Looking for a consistent workout partner? I show up at 6am, no excuses.", "Gym / run buddy|Trekking / day trip|Sports match buddy", 399, "English, Telugu"],
-    ["Ananya Iyer", "girl", "Jayanagar", "Bookworm who loves long walks & deep talks \u{1F4DA}", "Literature grad, tea over coffee always. Let us walk around Lalbagh, talk books and life. I am a great listener.", "Book club|Just listen & talk|City walk & sightseeing", 449, "English, Tamil, Kannada"],
-    ["Rohan Gupta", "boy", "Whitefield", "Gamer & movie marathon buddy \u{1F3AE}\u{1F37F}", "PS5 + PC gamer. Will watch the new Marvel release with you on day one and debate it for hours after.", "Gaming|Movie buddy|Coffee & chats", 349, "English, Hindi"],
-    ["Meera Shetty", "girl", "Malleshwaram", "Foodie trail guide \u2014 dosa to dessert \u{1F95E}", "Born and raised in Bangalore. I will take you to the 70-year-old darshinis and the newest dessert bars in one evening.", "Foodie trail|City walk & sightseeing|Photography walk", 599, "Kannada, English, Tulu"],
-    ["Ishaan Verma", "boy", "Indiranagar", "New to Bangalore? I got you \u{1F5FA}\uFE0F", "Moved here 4 years ago with zero friends. Now I help newcomers find their people, their pubs-for-mocktails and their weekend plans.", "City walk & sightseeing|Concert / event plus-one|Coffee & chats", 549, "English, Hindi, Punjabi"],
-    ["Sara Fernandes", "girl", "Frazer Town", "Photography walks & golden hour hunts \u{1F4F8}", "I shoot street photography around old Bangalore. Bring your phone or camera and let us make your Insta grid pop.", "Photography walk|Cafe hopping|Language practice", 649, "English, Konkani, Hindi"],
-    ["Aditya Kulkarni", "boy", "Electronic City", "Study + co-working buddy for focused days \u{1F4BB}", "Prepping for GRE? Need body-doubling to finish that side project? I am your accountability partner.", "Study / co-working buddy|Coffee & chats|Board games", 299, "English, Marathi, Hindi"],
-    ["Nisha Reddy", "girl", "Hebbal", "Trek planner & weekend escape buddy \u26F0\uFE0F", "Nandi Hills sunrise? Skandagiri? I have done them all and I plan the safest group day trips.", "Trekking / day trip|Gym / run buddy|Photography walk", 799, "Telugu, English, Kannada"],
-    ["Zoya Khan", "girl", "BTM Layout", "Wedding plus-one who knows every dance step \u{1F483}", "Need someone to make that family wedding less awkward? I am chatty, dress well and will hype the sangeet. Totally platonic, always.", "Wedding / party plus-one (platonic)|Shopping buddy|Just listen & talk", 999, "Hindi, Urdu, English"],
-    ["Arjun Nair", "nonbinary", "Bellandur", "Cricket match buddy & chill chats \u{1F3CF}", "RCB forever. Let us catch a match at Chinnaswamy or a screening and talk strategy over chai.", "Sports match buddy|Coffee & chats|Gaming", 399, "English, Malayalam"]
-  ];
-  const now = Date.now();
-  const hash2 = await bcryptjs_default.hash(crypto4.randomBytes(24).toString("hex"), 4);
-  let i = 0;
-  const PORTRAITS = [32, 44, 75, 65, 46, 68, 52, 90, 36, 79, 85, 22];
-  const HOMES = ["Bengaluru", "Kochi, Kerala", "Hyderabad, Telangana", "Chennai, Tamil Nadu", "Delhi", "Mangaluru, Karnataka", "Mumbai, Maharashtra", "Goa", "Pune, Maharashtra", "Vijayawada, Andhra Pradesh", "Lucknow, Uttar Pradesh", "Kozhikode, Kerala"];
-  const today = todayIST();
-  const plus = (d) => new Date(Date.now() + d * 864e5).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  for (const [name2, gender2, locality2, tagline, bio, acts, rate2, languages] of people) {
-    i++;
-    const visiting = i === 8 || i === 11;
-    const portrait = `https://randomuser.me/api/portraits/${gender2 === "girl" ? "women" : "men"}/${PORTRAITS[i - 1]}.jpg`;
-    await run(
-      `INSERT INTO users (email, password_hash, name, gender, dob, phone, photo, locality, residency, home_city, visit_from, visit_to, tagline, bio, languages, activities, rate,
-      is_friend, email_verified, status, fee_status, is_demo, last_seen, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'approved', 'waived', 1, ?, ?)`,
-      `demo+${i}@friendforhire.in`,
-      hash2,
-      name2,
-      gender2,
-      `${1996 + i % 8}-0${1 + i % 9}-1${i % 9}`,
-      `90000000${String(i).padStart(2, "0")}`,
-      portrait,
-      locality2,
-      visiting ? "visiting" : "local",
-      HOMES[i - 1],
-      visiting ? today : null,
-      visiting ? plus(i === 8 ? 10 : 21) : null,
-      tagline,
-      bio,
-      languages,
-      acts,
-      rate2,
-      i % 3 ? now - i * 6e4 : now - 864e5,
-      now - i * 864e5
-    );
-  }
-  console.log(`Added ${people.length} sample friends (SEED_DEMO=true)`);
+  const n = await addSamples();
+  if (n) console.log(`Added ${n} sample profiles (SEED_DEMO=true)`);
 }
 /*! Bundled license information:
 

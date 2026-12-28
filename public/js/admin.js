@@ -11,6 +11,7 @@ async function stats() {
   const ok = m.check.startsWith('OK');
   $('#mail-status').innerHTML = `· <b style="color:var(--${ok ? 'ok' : m.enabled ? 'warn' : 'bad'})">${esc(m.check)}</b> · from ${esc(m.from)}${m.enabled ? ` via ${esc(m.host)}:${m.port} as ${esc(m.user)}` : ''}`;
   $('#mail-notify').textContent = s.notify.length ? `"New member to verify" emails go to: ${s.notify.join(', ')}` : 'Nobody gets "new member" emails yet. Set SUPERADMIN_EMAIL (and/or ADMIN_EMAIL), then restart.';
+  $('#samples-n').textContent = `${s.samples} on the site now (no photos, can't log in or be hired, labelled “Sample”)`;
   $('#stats').innerHTML = box(s.users.pending, 'Waiting for verification') + box(s.users.approved, 'Verified members')
     + box((s.hires.accepted || 0) + (s.hires.completed || 0), 'Hangouts booked') + box(s.open_reports, 'Open reports');
 }
@@ -86,5 +87,7 @@ $('#test-mail').addEventListener('submit', async (e) => {
   $('#mail-err').textContent = '';
   try { await api('/api/admin/test-email', { method: 'POST', body: { to: e.target.to.value } }); toast('Sent! Check that inbox (and spam) 📬'); } catch (err) { $('#mail-err').textContent = err.message; }
 });
+$('#samples-add').addEventListener('click', async () => { const r = await api('/api/admin/samples/add', { method: 'POST', body: {} }); toast(r.added ? `Added ${r.added} sample profiles` : 'Samples are already there'); stats(); });
+$('#samples-remove').addEventListener('click', async () => { if (!confirm('Remove all sample profiles?')) return; const r = await api('/api/admin/samples/remove', { method: 'POST', body: {} }); toast(`Removed ${r.removed} sample profiles`); stats(); });
 stats();
 load();

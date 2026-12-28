@@ -36,8 +36,7 @@ const HUES = ['#ff2d95', '#b14dff', '#ff7a3d', '#3dc2ff', '#ff4d6d', '#8a5cff'];
 export function photoHtml(p, extra = '') {
   if (p.photo) return `<img src="${esc(p.photo)}" alt="${esc(p.first_name || p.name)}" loading="lazy">${extra}`;
   const c = HUES[(p.id || 0) % HUES.length];
-  const ini = String(p.name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('');
-  return `<div class="initials" style="background:radial-gradient(circle at 30% 20%, ${c}, #160818 75%)">${esc(ini)}</div>${extra}`;
+  return `<div class="silhouette" style="background:radial-gradient(circle at 50% 30%, ${c}55, #14101c 70%)"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="36" r="18"/><path d="M14 98c2-24 17-36 36-36s34 12 36 36z"/></svg></div>${extra}`;
 }
 
 export const GENDER_EMOJI = { boy: '🧑🏻', girl: '👩🏻', nonbinary: '🧑' };
@@ -46,7 +45,8 @@ export const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 export function friendCard(f) {
   const overlay = `${f.verified?.selfie ? '<span class="badge">✓ Verified</span>' : ''}${f.online ? '<span class="online">Online</span>' : ''}
     <div class="shade"><div class="name">${esc(f.first_name)}, ${f.age} ${GENDER_EMOJI[f.gender] || ''}</div><div class="where">${whereLine(f)}</div></div>${f.demo ? '<span class="sample">Sample</span>' : ''}`;
-  return `<a class="fcard" href="/friend/${f.id}">
+  const href = loggedIn ? `/friend/${f.id}` : `/join?next=${encodeURIComponent(`/friend/${f.id}`)}`;
+  return `<a class="fcard" href="${href}"${loggedIn ? '' : ' title="Join free to see the full profile"'}>
     <div class="ph">${photoHtml(f, overlay)}</div>
     <div class="meta">
       <div class="tagline">${esc(f.tagline)}</div>
@@ -54,6 +54,7 @@ export function friendCard(f) {
     </div></a>`;
 }
 
+let loggedIn = false;
 let configPromise;
 export const config = () => (configPromise ||= api('/api/config'));
 
@@ -61,11 +62,12 @@ export const config = () => (configPromise ||= api('/api/config'));
 export async function chrome() {
   const cfg = await config();
   const me = cfg.me;
+  loggedIn = Boolean(me);
   const offer = cfg.offer.active
     ? `<div class="offer-bar">🎉 <b>NEW YEAR OFFER</b> · ZERO joining fee (save ${inr(cfg.offer.fee)}) for everyone who joins by ${new Date(cfg.offer.ends + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} 💖</div>`
     : '';
   const right = me
-    ? `<a href="/browse" class="hide-m">Browse</a>${me.admin ? '<a href="/admin">Admin</a>' : ''}<a href="${me.id ? '/me' : '/admin'}" title="My profile">${me.photo ? `<img class="avatar-mini" src="${esc(me.photo)}" alt="">` : `Hi ${esc(me.first_name)}`}</a>`
+    ? `<a href="/browse" class="hide-m">Browse</a>${me.admin ? '<a href="/admin">Admin</a>' : ''}${me.id ? `<a href="/me" title="My profile">${me.photo ? `<img class="avatar-mini" src="${esc(me.photo)}" alt="">` : `Hi ${esc(me.first_name)}`}</a>` : ''}<a class="btn small ghost" href="#" id="nav-logout">Log out</a>`
     : '<a href="/browse" class="hide-m">Browse</a><a href="/rules" class="hide-m">Safety</a><a class="btn small ghost" href="/login">Log in</a><a class="btn small" href="/join">Join free</a>';
   document.body.insertAdjacentHTML('afterbegin', `${offer}<nav class="top"><div class="wrap">
     <a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a>
@@ -74,6 +76,11 @@ export async function chrome() {
     <div><a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a><p>Rent a bestie in Bengaluru. Strictly platonic. 💖<br>Questions? <a href="mailto:hello@friendforhire.in">hello@friendforhire.in</a></p></div>
     <div><a href="/browse">Browse friends</a><a href="/join">Become a friend</a><a href="/rules">Rules & safety</a><a href="/rules#terms">Terms</a><a href="/rules#privacy">Privacy</a><a href="/login?next=/admin">Admin login</a>
     <p class="small">© ${new Date().getFullYear()} FriendForHire.in · 18+ only</p></div></div></footer>`);
+  $('#nav-logout')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    await api('/api/logout', { method: 'POST', body: {} }).catch(() => {});
+    location.href = '/';
+  });
   return cfg;
 }
 

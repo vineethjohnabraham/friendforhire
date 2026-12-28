@@ -38,9 +38,9 @@ try {
   all = await api('/api/friends');
   render('');
   const n = all.length;
-  $('#live-count').textContent = n ? `${n}+ verified friends` : 'Verified friends';
+  $('#live-count').textContent = n ? `${n}+ friends` : 'New friends';
   const top = all.slice(0, 3);
-  $('#stack').insertAdjacentHTML('afterbegin', top.map((f) => `<a class="pc" href="/friend/${f.id}" style="text-decoration:none;color:inherit">
-    <div class="ph">${photoHtml(f, '<span class="badge">✓ Verified</span>')}</div>
+  $('#stack').insertAdjacentHTML('afterbegin', top.map((f) => `<a class="pc" href="${cfg.me ? `/friend/${f.id}` : `/join?next=${encodeURIComponent(`/friend/${f.id}`)}`}" style="text-decoration:none;color:inherit">
+    <div class="ph">${photoHtml(f, f.verified.selfie ? '<span class="badge">✓ Verified</span>' : '<span class="badge" style="color:#fff">Sample</span>')}</div>
     <div class="meta"><b>${esc(f.first_name)}, ${f.age}</b><div class="small muted">${esc(f.activities[0] || '')} · <span class="pink">${inr(f.rate)}/hr</span></div></div></a>`).join(''));
 } catch { /* the page still works without the list */ }
