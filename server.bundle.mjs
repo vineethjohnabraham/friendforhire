@@ -63388,10 +63388,11 @@ app.get("/api/admin/stats", adminOnly, wrap(async (req, res) => {
 }));
 app.get("/api/admin/users", adminOnly, wrap(async (req, res) => {
   const samples = req.query.status === "samples";
+  const everyone = req.query.status === "all";
   const status = ["pending", "approved", "rejected", "banned"].includes(req.query.status) ? req.query.status : "pending";
   const q = String(req.query.q || "").trim().slice(0, 60);
-  const p = samples ? [] : [status];
-  let where = samples ? "is_demo = 1" : "status = ? AND is_demo = 0";
+  const p = samples || everyone ? [] : [status];
+  let where = samples ? "is_demo = 1" : everyone ? "1 = 1" : "status = ? AND is_demo = 0";
   if (q) {
     where += " AND (name LIKE ? OR email LIKE ? OR phone LIKE ?)";
     p.push(`%${q}%`, `%${q}%`, `%${q}%`);
@@ -63429,20 +63430,33 @@ app.post("/api/admin/users/:id/:action", adminOnly, wrap(async (req, res, next) 
   res.json({ ok: true });
 }));
 async function deleteMember(u) {
-  if (u.photo && !u.photo.startsWith("https://")) fs5.rmSync(path5.join(uploadDir, path5.basename(u.photo)), { force: true });
-  if (u.selfie) fs5.rmSync(path5.join(privateDir, path5.basename(u.selfie)), { force: true });
-  const hires = await all("SELECT id FROM hires WHERE client_id = ? OR friend_id = ?", u.id, u.id);
-  for (const h of hires) await run("DELETE FROM messages WHERE hire_id = ?", h.id);
-  await run("DELETE FROM hires WHERE client_id = ? OR friend_id = ?", u.id, u.id);
-  await run("DELETE FROM reports WHERE reporter_id = ? OR target_id = ?", u.id, u.id);
-  await run("DELETE FROM availability WHERE user_id = ?", u.id);
-  await run("DELETE FROM dms WHERE from_id = ? OR to_id = ?", u.id, u.id);
-  await run("DELETE FROM tokens WHERE user_id = ?", u.id);
-  await run("DELETE FROM sessions WHERE sess LIKE ?", `%"userId":${u.id},%`).catch(() => {
-  });
-  await run("DELETE FROM sessions WHERE sess LIKE ?", `%"userId":${u.id}}%`).catch(() => {
-  });
   await run("DELETE FROM users WHERE id = ?", u.id);
+  const steps = [
+    async () => {
+      for (const h of await all("SELECT id FROM hires WHERE client_id = ? OR friend_id = ?", u.id, u.id)) await run("DELETE FROM messages WHERE hire_id = ?", h.id);
+    },
+    () => run("DELETE FROM messages WHERE sender_id = ?", u.id),
+    () => run("DELETE FROM hires WHERE client_id = ? OR friend_id = ?", u.id, u.id),
+    () => run("DELETE FROM reports WHERE reporter_id = ? OR target_id = ?", u.id, u.id),
+    () => run("DELETE FROM availability WHERE user_id = ?", u.id),
+    () => run("DELETE FROM dms WHERE from_id = ? OR to_id = ?", u.id, u.id),
+    () => run("DELETE FROM tokens WHERE user_id = ?", u.id),
+    () => run("DELETE FROM sessions WHERE sess LIKE ?", `%"userId":${u.id},%`),
+    () => run("DELETE FROM sessions WHERE sess LIKE ?", `%"userId":${u.id}}%`),
+    async () => {
+      if (u.photo && !u.photo.startsWith("https://")) fs5.rmSync(path5.join(uploadDir, path5.basename(u.photo)), { force: true });
+    },
+    async () => {
+      if (u.selfie) fs5.rmSync(path5.join(privateDir, path5.basename(u.selfie)), { force: true });
+    }
+  ];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (e) {
+      console.error(`delete member ${u.id}: clean-up step failed:`, e.message);
+    }
+  }
 }
 async function adminAction(u, a, note) {
   if (a === "approve") {
@@ -63769,6 +63783,16 @@ app.post("/review/:id", limit("review", 60, 10), wrap(async (req, res) => {
   if (err) return reviewPage(res, `<h1 style="margin-top:30px">${esc(err)}</h1><p><a href="javascript:history.back()">Go back</a></p>`, 400);
   const msg = action === "approve" ? `${firstName(u.name)} is approved and has been emailed.` : `${firstName(u.name)} was rejected and told why.`;
   res.redirect(303, `/review/${id}?exp=${encodeURIComponent(req.body.exp)}&sig=${encodeURIComponent(req.body.sig)}&done=${encodeURIComponent(msg)}`);
+}));
+app.post("/api/admin/free-email", adminOnly, wrap(async (req, res) => {
+  const email2 = String(req.body?.email || "").trim().toLowerCase();
+  if (!email2.includes("@")) return res.status(400).json({ error: "Enter an email address" });
+  const u = await one("SELECT * FROM users WHERE LOWER(email) = ?", email2);
+  if (!u) return res.json({ ok: true, found: false });
+  await deleteMember(u);
+  const still = await one("SELECT id FROM users WHERE LOWER(email) = ?", email2);
+  if (still) return res.status(500).json({ error: "The account could not be deleted. Check the server log." });
+  res.json({ ok: true, found: true, name: u.name });
 }));
 app.post("/api/admin/samples/add", adminOnly, wrap(async (req, res) => res.json({ ok: true, added: await addSamples() })));
 app.post("/api/admin/samples/remove", adminOnly, wrap(async (req, res) => res.json({ ok: true, removed: await removeSamples() })));

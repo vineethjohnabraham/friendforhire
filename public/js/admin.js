@@ -22,6 +22,7 @@ const ago = (t) => { const h = Math.round((Date.now() - t) / 3600e3); return h <
 async function load() {
   $$('#tabs [data-s]').forEach((b) => b.classList.toggle('dark', b.dataset.s !== tab));
   $('#howto').classList.toggle('hidden', tab !== 'pending');
+  const allNote = tab === 'all' ? '<p class="small muted">Everyone, whatever their status. Search by name, email or phone.</p>' : '';
   const sampleNote = tab === 'samples' ? '<p class="small muted">Sample profiles are only for show. Members can see them and their free times, but the site refuses bookings and messages to them, so their inbox and hangouts stay empty. Use “Log in as” to look around as one.</p>' : '';
   history.replaceState(null, '', tab === 'messages' ? '#messages' : location.pathname);
   if (tab === 'messages') {
@@ -48,7 +49,7 @@ async function load() {
     return;
   }
   const rows = await api(`/api/admin/users?status=${tab}&q=${encodeURIComponent($('#q').value.trim())}`);
-  $('#list').innerHTML = sampleNote + rows.map((u) => u.demo ? `<div class="verify-row" data-id="${u.id}" style="grid-template-columns:90px 1fr">
+  $('#list').innerHTML = allNote + sampleNote + rows.map((u) => u.demo ? `<div class="verify-row" data-id="${u.id}" style="grid-template-columns:90px 1fr">
     <div class="shot ph">${photoHtml(u)}</div>
     <div><h3 style="margin:0">${esc(u.name)} <span class="tag">${esc(cfg.genders[u.gender])}, ${u.age}</span> <span class="tag">Sample</span></h3>
       <div class="small" style="margin:6px 0">${whereLine(u)} · ${inr(u.rate)}/hr · ${esc(u.activities.join(', '))}</div>
@@ -112,6 +113,19 @@ $('#test-mail').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#mail-err').textContent = '';
   try { await api('/api/admin/test-email', { method: 'POST', body: { to: e.target.to.value } }); toast('Sent! Check that inbox (and spam) 📬'); } catch (err) { $('#mail-err').textContent = err.message; }
+});
+$('#free-email').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = e.target.email.value.trim();
+  if (!email) return;
+  if (!confirm(`Delete the account using ${email}?\n\nThis removes the account, photos, selfie, hangouts and messages. No email is sent. It can't be undone.`)) return;
+  try {
+    const r = await api('/api/admin/free-email', { method: 'POST', body: { email } });
+    toast(r.found ? `Deleted ${r.name}. ${email} can sign up again.` : `No account uses ${email}, so it's already free to sign up.`);
+    e.target.reset();
+    stats();
+    load();
+  } catch (err) { toast(err.message, true); }
 });
 $('#samples-add').addEventListener('click', async () => { const r = await api('/api/admin/samples/add', { method: 'POST', body: {} }); toast(r.added ? `Added ${r.added} sample profiles` : 'Samples are already there'); stats(); });
 $('#samples-remove').addEventListener('click', async () => { if (!confirm('Remove all sample profiles?')) return; const r = await api('/api/admin/samples/remove', { method: 'POST', body: {} }); toast(`Removed ${r.removed} sample profiles`); stats(); });
