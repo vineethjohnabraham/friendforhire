@@ -629,7 +629,21 @@ app.post('/api/admin/users/:id/:action', adminOnly, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-/** Approve, reject, ban… Returns an error message, or '' when done. */
+/** Removes a member completely, without emailing them: photos, selfie, hangouts, chats, reports, logins. */
+async function deleteMember(u) {
+  if (u.photo && !u.photo.startsWith('https://')) fs.rmSync(path.join(uploadDir, path.basename(u.photo)), { force: true });
+  if (u.selfie) fs.rmSync(path.join(privateDir, path.basename(u.selfie)), { force: true });
+  const hires = await all('SELECT id FROM hires WHERE client_id = ? OR friend_id = ?', u.id, u.id);
+  for (const h of hires) await run('DELETE FROM messages WHERE hire_id = ?', h.id);
+  await run('DELETE FROM hires WHERE client_id = ? OR friend_id = ?', u.id, u.id);
+  await run('DELETE FROM reports WHERE reporter_id = ? OR target_id = ?', u.id, u.id);
+  await run('DELETE FROM tokens WHERE user_id = ?', u.id);
+  await run('DELETE FROM sessions WHERE sess LIKE ?', `%"userId":${u.id},%`).catch(() => {});
+  await run('DELETE FROM sessions WHERE sess LIKE ?', `%"userId":${u.id}}%`).catch(() => {});
+  await run('DELETE FROM users WHERE id = ?', u.id);
+}
+
+/** Approve, reject, ban, delete… Returns an error message, or '' when done. */
 async function adminAction(u, a, note) {
   if (a === 'approve') {
     await run("UPDATE users SET status = 'approved', status_note = '' WHERE id = ?", u.id);
@@ -653,6 +667,8 @@ async function adminAction(u, a, note) {
     await run('DELETE FROM sessions WHERE sess LIKE ?', `%"userId":${u.id}}%`).catch(() => {});
   } else if (a === 'unban') {
     await run("UPDATE users SET status = 'pending', status_note = '' WHERE id = ?", u.id);
+  } else if (a === 'delete') {
+    await deleteMember(u);
   } else if (a === 'fee-paid') {
     await run("UPDATE users SET fee_status = 'paid' WHERE id = ?", u.id);
   } else if (a === 'waive-fee') {
@@ -765,6 +781,10 @@ app.get('/review/:id', wrap(async (req, res) => {
     <form method="post" action="/review/${u.id}" style="flex:1;min-width:260px;display:flex;gap:8px">${hidden}<input type="hidden" name="action" value="reject">
       <input name="note" required maxlength="300" placeholder="Reason to reject (emailed to them)"><button class="btn danger">Reject</button></form>
   </div>
+  <form method="post" action="/review/${u.id}" class="card" style="margin-top:24px;border-color:#5a1f28">${hidden}<input type="hidden" name="action" value="delete">
+    <b>Delete this member</b> <span class="small muted">— removes the account, photos, selfie, hangouts and chats. No email is sent. Can't be undone.</span>
+    <label class="check" style="margin:10px 0"><input type="checkbox" name="confirm" value="yes" required> Yes, delete ${esc(u.name)} permanently</label>
+    <button class="btn small danger">Delete permanently</button></form>
   <p class="small muted" style="margin-top:24px">More options (ban, fees, reports) are on <a href="/admin">the admin page</a>.</p>`);
 }));
 
@@ -772,8 +792,13 @@ app.post('/review/:id', limit('review', 60, 10), wrap(async (req, res) => {
   const id = reviewOk(req);
   if (!id) return reviewPage(res, '<h1 style="margin-top:30px">This review link has expired</h1>', 403);
   const u = await one('SELECT * FROM users WHERE id = ?', id);
-  const action = req.body?.action === 'reject' ? 'reject' : req.body?.action === 'approve' ? 'approve' : '';
+  const action = ['approve', 'reject', 'delete'].includes(req.body?.action) ? req.body.action : '';
   if (!u || !action) return reviewPage(res, '<h1 style="margin-top:30px">Nothing to do</h1>', 400);
+  if (action === 'delete') {
+    if (req.body?.confirm !== 'yes') return reviewPage(res, '<h1 style="margin-top:30px">Tick the box to confirm the delete</h1><p><a href="javascript:history.back()">Go back</a></p>', 400);
+    await deleteMember(u);
+    return reviewPage(res, `<div class="card" style="margin-top:30px;border-color:var(--ok)">🗑️ ${esc(u.name)} was deleted. No email was sent.</div><p style="margin-top:16px"><a href="/admin">Open the admin page</a></p>`);
+  }
   if (u.status === 'banned') return reviewPage(res, '<h1 style="margin-top:30px">This member is banned</h1><p>Use the admin page.</p>', 409);
   const err = await adminAction(u, action, String(req.body?.note || '').trim().slice(0, 300));
   if (err) return reviewPage(res, `<h1 style="margin-top:30px">${esc(err)}</h1><p><a href="javascript:history.back()">Go back</a></p>`, 400);

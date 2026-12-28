@@ -50,6 +50,7 @@ async function load() {
         ${u.status === 'pending' || u.status === 'approved' ? '<button class="btn small dark" data-a="reject">Reject…</button>' : ''}
         ${u.fee_status === 'due' ? '<button class="btn small dark" data-a="fee-paid">Mark fee paid</button><button class="btn small dark" data-a="waive-fee">Waive fee</button>' : ''}
         ${u.status === 'banned' ? '<button class="btn small dark" data-a="unban">Unban</button>' : '<button class="btn small danger" data-a="ban">Ban</button>'}
+        <button class="btn small danger" data-a="delete">🗑️ Delete</button>
       </div>
     </div></div>`).join('') || '<p class="muted">Nobody here.</p>';
 }
@@ -68,6 +69,7 @@ $('#list').addEventListener('click', async (e) => {
       const a = b.dataset.a;
       let note = '';
       if (a === 'reject') { note = prompt('Reason (emailed to them), e.g. "Selfie does not match your photo" or "LinkedIn link does not show your name"'); if (!note) return; }
+      if (a === 'delete' && !confirm(`Delete ${b.closest('[data-id]').querySelector('h3').firstChild.textContent.trim()} permanently?\n\nThis removes their account, photos, selfie, hangouts and chats. No email is sent. It can't be undone.`)) return;
       if (a === 'ban') { note = prompt('Why are you banning them?', 'Broke the platonic-only rules'); if (note === null) return; }
       await api(`/api/admin/users/${id}/${a}`, { method: 'POST', body: { note } });
     }
