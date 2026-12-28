@@ -17,7 +17,9 @@ if (maj < 18) logError(new Error('FriendsForHire needs Node.js 20 or newer. In S
 process.on('uncaughtException', (err) => { logError(err); process.exit(1); });
 process.on('unhandledRejection', (err) => { logError(err); process.exit(1); });
 
-import('./server.js').catch((err) => {
+// server.bundle.mjs has every library built in, so the host needs no npm install.
+// Without it (on your own computer) the normal server.js is used.
+import(fs.existsSync(path.join(__dirname, 'server.bundle.mjs')) ? './server.bundle.mjs' : './server.js').catch((err) => {
   logError(err);
   process.exit(1);
 });
