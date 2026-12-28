@@ -237,3 +237,19 @@ export function visit(from, to) {
 
 /** YYYY-MM-DD → DD/MM/YYYY for display. */
 export const ddmmyyyy = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || '') ? d.split('-').reverse().join('/') : d || '');
+
+/** "Your story" fields shown as highlights on public profiles. */
+export const STORY = [
+  { key: 'occupation', label: 'What I do', max: 80, min: 0 },
+  { key: 'unique_fact', label: 'Something unique about me', max: 200, min: 10 },
+  { key: 'achievements', label: "I'm proud of", max: 300, min: 10 },
+  { key: 'dreams', label: 'My dream', max: 300, min: 10 },
+  { key: 'fav_spot', label: 'Favourite Bengaluru spot', max: 80, min: 0 },
+  { key: 'ask_me', label: 'Ask me about', max: 120, min: 0 },
+];
+
+export function story(b) {
+  const out = {};
+  for (const f of STORY) out[f.key] = text(b?.[f.key], f.key, f.max, { required: f.min > 0, min: f.min });
+  return out;
+}

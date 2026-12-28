@@ -18,6 +18,9 @@ export const privateDir = path.join(dataDir, 'private'); // selfies, only admins
 fs.mkdirSync(uploadDir, { recursive: true });
 fs.mkdirSync(privateDir, { recursive: true });
 
+// Profile "story" columns, added to older databases on start.
+const STORY_COLS = [["occupation",80],["unique_fact",200],["achievements",300],["dreams",300],["fav_spot",80],["ask_me",120]];
+
 export const dialect = process.env.DB_HOST ? 'mysql' : 'sqlite';
 
 const MYSQL_SCHEMA = `
@@ -45,6 +48,12 @@ CREATE TABLE IF NOT EXISTS users (
   instagram VARCHAR(60) NULL,
   photo VARCHAR(120) NOT NULL DEFAULT '',
   show_photo TINYINT(1) NOT NULL DEFAULT 1,
+  occupation VARCHAR(80) NOT NULL DEFAULT '',
+  unique_fact VARCHAR(200) NOT NULL DEFAULT '',
+  achievements VARCHAR(300) NOT NULL DEFAULT '',
+  dreams VARCHAR(300) NOT NULL DEFAULT '',
+  fav_spot VARCHAR(80) NOT NULL DEFAULT '',
+  ask_me VARCHAR(120) NOT NULL DEFAULT '',
   selfie VARCHAR(120) NOT NULL DEFAULT '',
   selfie_challenge VARCHAR(120) NOT NULL DEFAULT '',
   email_verified TINYINT(1) NOT NULL DEFAULT 0,
@@ -160,6 +169,12 @@ CREATE TABLE IF NOT EXISTS users (
   instagram TEXT UNIQUE,
   photo TEXT NOT NULL DEFAULT '',
   show_photo INTEGER NOT NULL DEFAULT 1,
+  occupation TEXT NOT NULL DEFAULT '',
+  unique_fact TEXT NOT NULL DEFAULT '',
+  achievements TEXT NOT NULL DEFAULT '',
+  dreams TEXT NOT NULL DEFAULT '',
+  fav_spot TEXT NOT NULL DEFAULT '',
+  ask_me TEXT NOT NULL DEFAULT '',
   selfie TEXT NOT NULL DEFAULT '',
   selfie_challenge TEXT NOT NULL DEFAULT '',
   email_verified INTEGER NOT NULL DEFAULT 0,
@@ -239,6 +254,7 @@ async function mysqlImpl() {
       // Upgrades for databases created by an earlier version
       const [cols] = await pool.query("SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'");
       if (!cols.some((r) => r.c === 'show_photo')) await pool.query('ALTER TABLE users ADD COLUMN show_photo TINYINT(1) NOT NULL DEFAULT 1');
+      for (const [c, n] of STORY_COLS) if (!cols.some((r) => r.c === c)) await pool.query(`ALTER TABLE users ADD COLUMN ${c} VARCHAR(${n}) NOT NULL DEFAULT ''`);
     },
   };
 }
@@ -255,7 +271,9 @@ async function sqliteImpl() {
     },
     async init() {
       db.exec(SQLITE_SCHEMA);
-      if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'show_photo')) db.exec('ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 1');
+      const have = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+      if (!have.includes('show_photo')) db.exec('ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 1');
+      for (const [c] of STORY_COLS) if (!have.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     },
   };
 }

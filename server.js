@@ -221,6 +221,7 @@ function publicProfile(u) {
     tagline: u.tagline,
     bio: u.bio,
     languages: u.languages,
+    story: Object.fromEntries(V.STORY.map((f) => [f.key, u[f.key] || ''])),
     activities: u.activities ? u.activities.split('|') : [],
     rate: u.rate,
     photo: shownPhoto(u.photo, u.show_photo),
@@ -272,6 +273,7 @@ app.get('/api/config', wrap(async (req, res) => {
     genders: V.GENDERS,
     residency: V.RESIDENCY,
     reportReasons: V.REPORT_REASONS,
+    story: V.STORY,
     me: u ? { id: u.id, first_name: firstName(u.name), photo: photoUrl(u.photo), status: u.status, admin: isAdmin(req, u), active: active(u), unread: await unreadCount(u.id), requests: Number((await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'pending'", u.id)).n), impersonating: req.session.impersonator ? u.name : '' }
       : req.session.admin ? { id: 0, first_name: 'Admin', photo: '', status: 'approved', admin: true } : null,
   });
@@ -310,6 +312,7 @@ app.post('/api/register', limit('register', 5, 60), wrap(async (req, res) => {
     if (isFriend && !acts.length) throw new V.Invalid('activities', 'Pick at least one thing you like doing');
     const rate = V.rate(b.rate, isFriend);
     const languages = V.text(b.languages, 'languages', 200);
+    const storyVals = V.story(b);
     const photo = V.image(b.photo, 'photo');
     const selfie = V.image(b.selfie, 'selfie');
     const challenge = req.session.selfieChallenge;
@@ -335,6 +338,7 @@ app.post('/api/register', limit('register', 5, 60), wrap(async (req, res) => {
       throw new V.Invalid(f, msg);
     }
     delete req.session.selfieChallenge;
+    await run(`UPDATE users SET ${Object.keys(storyVals).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(storyVals), r.insertId);
     const u = await one('SELECT * FROM users WHERE id = ?', r.insertId);
     await new Promise((ok, fail) => req.session.regenerate((e) => (e ? fail(e) : ok())));
     req.session.userId = u.id;
@@ -427,6 +431,7 @@ app.put('/api/me', auth, wrap(async (req, res) => {
       tagline: V.text(b.tagline, 'tagline', 120),
       bio: V.text(b.bio, 'bio', 1200, { required: isFriend, min: 40 }),
       languages: V.text(b.languages, 'languages', 200),
+      ...V.story(b),
       ...placeFields(b),
       activities: V.activities(b.activities).join('|'),
       rate: V.rate(b.rate, isFriend),
@@ -1111,6 +1116,8 @@ async function addSamples() {
       `sample+${i + 1}@friendforhire.in`, hash, p.name, p.gender, p.dob, `9000000${String(i + 1).padStart(3, '0')}`, p.locality, p.residency,
       p.home_city, p.visit_from, p.visit_to, p.tagline, p.bio, p.languages, p.activities, p.rate,
       p.online ? now - i * 30e3 : now - (2 + i) * 3600e3, now - i * 864e5);
+      await run('UPDATE users SET occupation = ?, unique_fact = ?, achievements = ?, dreams = ?, fav_spot = ?, ask_me = ? WHERE email = ?',
+        p.occupation, p.unique_fact, p.achievements, p.dreams, p.fav_spot, p.ask_me, `sample+${i + 1}@friendforhire.in`);
       added++;
     } catch (e) { if (!isDuplicate(e)) throw e; }
   }
@@ -1123,7 +1130,21 @@ async function removeSamples() {
   return rows.length;
 }
 
+/** Gives older sample profiles a story, so their pages aren't empty. */
+async function fillSampleStories() {
+  const rows = await all("SELECT id, email FROM users WHERE is_demo = 1 AND unique_fact = ''");
+  if (!rows.length) return;
+  const list = sampleProfiles();
+  for (const u of rows) {
+    const n = Number((/^sample\+(\d+)@/.exec(u.email) || [])[1]);
+    const p = list[(n || u.id) % list.length];
+    await run('UPDATE users SET occupation = ?, unique_fact = ?, achievements = ?, dreams = ?, fav_spot = ?, ask_me = ? WHERE id = ?',
+      p.occupation, p.unique_fact, p.achievements, p.dreams, p.fav_spot, p.ask_me, u.id);
+  }
+}
+
 async function seedDemo() {
+  await fillSampleStories().catch((e) => console.error('sample stories:', e.message));
   if (process.env.SEED_DEMO !== 'true') return;
   const n = await addSamples();
   if (n) console.log(`Added ${n} sample profiles (SEED_DEMO=true)`);

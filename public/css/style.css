@@ -362,3 +362,12 @@ nav.top .links a.btn.ghost { border-width: 1.5px; }
 .rule-h .ic { width: 22px; height: 22px; }
 .hero .proof b .ic { width: 26px; height: 26px; vertical-align: 0; }
 .nav-ic .ic { width: 20px; height: 20px; vertical-align: -0.3em; }
+
+/* ---------- profile highlights */
+.occ { color: var(--pink2); font-weight: 600; margin: -4px 0 8px; display: flex; gap: 8px; align-items: center; }
+.highlights { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 24px; }
+@media (max-width: 640px) { .highlights { grid-template-columns: 1fr; } }
+.hl { display: flex; gap: 12px; align-items: flex-start; background: #11111a; border: 1px solid rgba(255, 255, 255, .07); border-radius: 18px; padding: 14px; }
+.hl:first-child { grid-column: 1 / -1; border-color: var(--line); }
+.hl-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, var(--pink), #8a3dff); }
+.hl-ic .ic { width: 22px; height: 22px; vertical-align: 0; }

@@ -1,4 +1,5 @@
 import { $, $$, api, chrome, photoHtml, esc, inr, toast, showFieldError, GENDER_EMOJI, whereLine } from './app.js';
+import { icon } from './icons.js';
 
 const cfg = await chrome();
 const id = Number(location.pathname.split('/').pop());
@@ -14,6 +15,15 @@ document.title = `${f.first_name}, ${f.age} · FriendForHire.in`;
 const me = cfg.me;
 const isMe = me && me.id === f.id;
 const v = f.verified;
+const st = f.story || {};
+const HL = [
+  ['unique_fact', 'sparkle', 'Something unique about me'],
+  ['achievements', 'star', "I'm proud of"],
+  ['dreams', 'sun', 'My dream'],
+  ['fav_spot', 'pin', 'Favourite Bengaluru spot'],
+  ['ask_me', 'message', 'Ask me about'],
+].filter(([k]) => st[k]);
+const highlights = HL.length ? `<div class="highlights">${HL.map(([k, ic, label]) => `<div class="hl"><span class="hl-ic">${icon(ic)}</span><div><div class="small muted">${label}</div><div>${esc(st[k])}</div></div></div>`).join('')}</div>` : '';
 const tick = (ok, label) => `<div class="${ok ? 'y' : 'n'}">${ok ? '✅' : '◻️'} ${label}</div>`;
 
 $('#profile').innerHTML = `<div class="profile">
@@ -28,9 +38,11 @@ $('#profile').innerHTML = `<div class="profile">
   <div>
     <span class="tag">${GENDER_EMOJI[f.gender] || ''} ${esc(cfg.genders[f.gender])} · ${f.age}</span>
     <h1 class="mega" style="font-size:clamp(40px,6vw,72px);margin:14px 0">${esc(f.first_name)} <span class="pink">✦</span></h1>
+    ${st.occupation ? `<p class="occ">${icon('briefcase')} ${esc(st.occupation)}</p>` : ''}
     <p style="font-size:20px">${esc(f.tagline)}</p>
-    <p class="muted">${whereLine(f)}${f.languages ? ` · 🗣️ ${esc(f.languages)}` : ''}${f.meetups ? ` · 🤝 ${f.meetups} meetups` : ''}</p>
-    <div class="card glow" style="margin:22px 0"><p style="white-space:pre-line;margin:0">${esc(f.bio)}</p></div>
+    <p class="muted">${whereLine(f)}${f.languages ? ` · ${icon('chat2', 'ic sm')} ${esc(f.languages)}` : ''}${f.meetups ? ` · ${icon('heart', 'ic sm')} ${f.meetups} meetups` : ''}</p>
+    ${f.bio ? `<div class="card glow" style="margin:22px 0"><p style="white-space:pre-line;margin:0">${esc(f.bio)}</p></div>` : ''}
+    ${highlights}
     <h3>Down for</h3>
     <div class="chips">${f.activities.map((a) => `<span class="chip on">${esc(a)}</span>`).join('')}</div>
     ${f.demo ? `<div class="card" style="margin-top:26px"><b>◻️ Unverified profile</b><p class="muted" style="margin:6px 0 0">This is a preview profile, not a verified member, so it can't be booked or messaged. Look for the <b>✓ Verified</b> badge to book a real, checked friend.</p><a class="btn small" style="margin-top:12px" href="/browse">See verified friends</a></div>` : ''}

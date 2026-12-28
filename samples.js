@@ -34,6 +34,24 @@ const TAGS = (a) => ({
   'Photography walk': 'Photo-walk partner 📸', 'Book club': 'Book club & bookstore buddy 📚', 'Just listen & talk': 'A good listener, always 🫶',
 }[a] || `${a} buddy ✨`);
 
+
+const JOBS = ['Product designer', 'Software engineer', 'Data analyst', 'Marketing manager', 'Architect', 'Chef in training', 'MBA student', 'Content creator',
+  'School teacher', 'Physiotherapist', 'UX researcher', 'Startup founder', 'Musician', 'Event planner', 'Travel blogger', 'Fitness coach', 'Law student', 'Photographer'];
+const UNIQUE = ['I can name every darshini on 8th Main by smell alone', 'I have visited 19 Indian states on trains only', 'I make my own filter coffee decoction every morning',
+  'I once ran a half-marathon dressed as a dosa', 'I speak five languages, badly but confidently', 'I know every word of every RCB anthem', 'I have a plant for every room and I named them all',
+  'I can solve a Rubik\'s cube in under a minute', 'I learnt Carnatic violin for 12 years', 'I have tried 60+ biryanis and I keep a ranking', 'I sketch strangers\' dogs at Cubbon Park',
+  'I organised a 200-person board game meetup', 'I can cook a full South Indian thali from scratch', 'I collect old Kannada film posters'];
+const PROUD = ['Finishing my first full marathon last year', 'Building an app that 10,000 people use', 'Teaching 30 kids to code on weekends', 'Moving cities alone and making it home',
+  'Getting into my dream college', 'Running a small home-baking business', 'Trekking to Kedarkantha in winter', 'Raising funds for a local animal shelter', 'My first photo exhibition',
+  'Learning to swim at 25', 'Winning an inter-college debate trophy', 'Volunteering at a Bengaluru food bank every month'];
+const DREAMS = ['Open a tiny cafe with books and board games', 'Travel through all of the North-East', 'Start a company that helps small shops go online',
+  'Run the Bengaluru marathon under 4 hours', 'Write a novel set in old Bangalore', 'See the northern lights', 'Build a school library in my hometown',
+  'Learn to scuba dive in the Andamans', 'Play a gig at a real Bengaluru venue', 'Visit every UNESCO site in India'];
+const SPOTS = ['Cubbon Park at sunrise', 'Church Street on a weekend', 'Lalbagh Glass House', 'VV Puram food street', 'Ulsoor Lake', 'Nandi Hills', 'Blossom Book House',
+  'Malleswaram 8th Cross', 'Sankey Tank', 'Bangalore Palace grounds', 'Koramangala cafes', 'Commercial Street'];
+const ASK = ['the best filter coffee in town', 'weekend trek plans', 'startup life', 'Kannada slang', 'indie music', 'board game strategy', 'budget travel', 'photography tips',
+  'Bollywood trivia', 'home workouts', 'books worth reading', 'where to eat after midnight'];
+
 /** Small seeded random generator, so every install gets the same 50 profiles. */
 function rng(seed) {
   let s = seed >>> 0;
@@ -69,6 +87,12 @@ export function sampleProfiles(today) {
       activities: acts.join('|'),
       rate: 249 + Math.floor(r() * 16) * 50,
       online: r() < 0.35,
+      occupation: pick(JOBS),
+      unique_fact: pick(UNIQUE),
+      achievements: pick(PROUD),
+      dreams: pick(DREAMS),
+      fav_spot: pick(SPOTS),
+      ask_me: pick(ASK),
     });
   }
   return people;

@@ -61835,6 +61835,7 @@ var uploadDir = path2.join(dataDir, "uploads");
 var privateDir = path2.join(dataDir, "private");
 fs2.mkdirSync(uploadDir, { recursive: true });
 fs2.mkdirSync(privateDir, { recursive: true });
+var STORY_COLS = [["occupation", 80], ["unique_fact", 200], ["achievements", 300], ["dreams", 300], ["fav_spot", 80], ["ask_me", 120]];
 var dialect = process.env.DB_HOST ? "mysql" : "sqlite";
 var MYSQL_SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -61861,6 +61862,12 @@ CREATE TABLE IF NOT EXISTS users (
   instagram VARCHAR(60) NULL,
   photo VARCHAR(120) NOT NULL DEFAULT '',
   show_photo TINYINT(1) NOT NULL DEFAULT 1,
+  occupation VARCHAR(80) NOT NULL DEFAULT '',
+  unique_fact VARCHAR(200) NOT NULL DEFAULT '',
+  achievements VARCHAR(300) NOT NULL DEFAULT '',
+  dreams VARCHAR(300) NOT NULL DEFAULT '',
+  fav_spot VARCHAR(80) NOT NULL DEFAULT '',
+  ask_me VARCHAR(120) NOT NULL DEFAULT '',
   selfie VARCHAR(120) NOT NULL DEFAULT '',
   selfie_challenge VARCHAR(120) NOT NULL DEFAULT '',
   email_verified TINYINT(1) NOT NULL DEFAULT 0,
@@ -61975,6 +61982,12 @@ CREATE TABLE IF NOT EXISTS users (
   instagram TEXT UNIQUE,
   photo TEXT NOT NULL DEFAULT '',
   show_photo INTEGER NOT NULL DEFAULT 1,
+  occupation TEXT NOT NULL DEFAULT '',
+  unique_fact TEXT NOT NULL DEFAULT '',
+  achievements TEXT NOT NULL DEFAULT '',
+  dreams TEXT NOT NULL DEFAULT '',
+  fav_spot TEXT NOT NULL DEFAULT '',
+  ask_me TEXT NOT NULL DEFAULT '',
   selfie TEXT NOT NULL DEFAULT '',
   selfie_challenge TEXT NOT NULL DEFAULT '',
   email_verified INTEGER NOT NULL DEFAULT 0,
@@ -62051,6 +62064,7 @@ async function mysqlImpl() {
       for (const s of stmts) await pool.query(s);
       const [cols] = await pool.query("SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'");
       if (!cols.some((r) => r.c === "show_photo")) await pool.query("ALTER TABLE users ADD COLUMN show_photo TINYINT(1) NOT NULL DEFAULT 1");
+      for (const [c, n] of STORY_COLS) if (!cols.some((r) => r.c === c)) await pool.query(`ALTER TABLE users ADD COLUMN ${c} VARCHAR(${n}) NOT NULL DEFAULT ''`);
     }
   };
 }
@@ -62066,7 +62080,9 @@ async function sqliteImpl() {
     },
     async init() {
       db.exec(SQLITE_SCHEMA);
-      if (!db.prepare("PRAGMA table_info(users)").all().some((c) => c.name === "show_photo")) db.exec("ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 1");
+      const have = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
+      if (!have.includes("show_photo")) db.exec("ALTER TABLE users ADD COLUMN show_photo INTEGER NOT NULL DEFAULT 1");
+      for (const [c] of STORY_COLS) if (!have.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     }
   };
 }
@@ -62558,6 +62574,19 @@ function visit(from, to) {
   return { visit_from: f, visit_to: t };
 }
 var ddmmyyyy = (d) => /^\d{4}-\d\d-\d\d$/.test(d || "") ? d.split("-").reverse().join("/") : d || "";
+var STORY = [
+  { key: "occupation", label: "What I do", max: 80, min: 0 },
+  { key: "unique_fact", label: "Something unique about me", max: 200, min: 10 },
+  { key: "achievements", label: "I'm proud of", max: 300, min: 10 },
+  { key: "dreams", label: "My dream", max: 300, min: 10 },
+  { key: "fav_spot", label: "Favourite Bengaluru spot", max: 80, min: 0 },
+  { key: "ask_me", label: "Ask me about", max: 120, min: 0 }
+];
+function story(b) {
+  const out = {};
+  for (const f of STORY) out[f.key] = text(b?.[f.key], f.key, f.max, { required: f.min > 0, min: f.min });
+  return out;
+}
 
 // samples.js
 var BOYS = [
@@ -62697,6 +62726,96 @@ var TAGS = (a) => ({
   "Book club": "Book club & bookstore buddy \u{1F4DA}",
   "Just listen & talk": "A good listener, always \u{1FAF6}"
 })[a] || `${a} buddy \u2728`;
+var JOBS = [
+  "Product designer",
+  "Software engineer",
+  "Data analyst",
+  "Marketing manager",
+  "Architect",
+  "Chef in training",
+  "MBA student",
+  "Content creator",
+  "School teacher",
+  "Physiotherapist",
+  "UX researcher",
+  "Startup founder",
+  "Musician",
+  "Event planner",
+  "Travel blogger",
+  "Fitness coach",
+  "Law student",
+  "Photographer"
+];
+var UNIQUE = [
+  "I can name every darshini on 8th Main by smell alone",
+  "I have visited 19 Indian states on trains only",
+  "I make my own filter coffee decoction every morning",
+  "I once ran a half-marathon dressed as a dosa",
+  "I speak five languages, badly but confidently",
+  "I know every word of every RCB anthem",
+  "I have a plant for every room and I named them all",
+  "I can solve a Rubik's cube in under a minute",
+  "I learnt Carnatic violin for 12 years",
+  "I have tried 60+ biryanis and I keep a ranking",
+  "I sketch strangers' dogs at Cubbon Park",
+  "I organised a 200-person board game meetup",
+  "I can cook a full South Indian thali from scratch",
+  "I collect old Kannada film posters"
+];
+var PROUD = [
+  "Finishing my first full marathon last year",
+  "Building an app that 10,000 people use",
+  "Teaching 30 kids to code on weekends",
+  "Moving cities alone and making it home",
+  "Getting into my dream college",
+  "Running a small home-baking business",
+  "Trekking to Kedarkantha in winter",
+  "Raising funds for a local animal shelter",
+  "My first photo exhibition",
+  "Learning to swim at 25",
+  "Winning an inter-college debate trophy",
+  "Volunteering at a Bengaluru food bank every month"
+];
+var DREAMS = [
+  "Open a tiny cafe with books and board games",
+  "Travel through all of the North-East",
+  "Start a company that helps small shops go online",
+  "Run the Bengaluru marathon under 4 hours",
+  "Write a novel set in old Bangalore",
+  "See the northern lights",
+  "Build a school library in my hometown",
+  "Learn to scuba dive in the Andamans",
+  "Play a gig at a real Bengaluru venue",
+  "Visit every UNESCO site in India"
+];
+var SPOTS = [
+  "Cubbon Park at sunrise",
+  "Church Street on a weekend",
+  "Lalbagh Glass House",
+  "VV Puram food street",
+  "Ulsoor Lake",
+  "Nandi Hills",
+  "Blossom Book House",
+  "Malleswaram 8th Cross",
+  "Sankey Tank",
+  "Bangalore Palace grounds",
+  "Koramangala cafes",
+  "Commercial Street"
+];
+var ASK = [
+  "the best filter coffee in town",
+  "weekend trek plans",
+  "startup life",
+  "Kannada slang",
+  "indie music",
+  "board game strategy",
+  "budget travel",
+  "photography tips",
+  "Bollywood trivia",
+  "home workouts",
+  "books worth reading",
+  "where to eat after midnight"
+];
 function rng(seed) {
   let s = seed >>> 0;
   return () => {
@@ -62732,7 +62851,13 @@ function sampleProfiles(today) {
       languages: pick(LANGS),
       activities: acts.join("|"),
       rate: 249 + Math.floor(r() * 16) * 50,
-      online: r() < 0.35
+      online: r() < 0.35,
+      occupation: pick(JOBS),
+      unique_fact: pick(UNIQUE),
+      achievements: pick(PROUD),
+      dreams: pick(DREAMS),
+      fav_spot: pick(SPOTS),
+      ask_me: pick(ASK)
     });
   }
   return people;
@@ -62929,6 +63054,7 @@ function publicProfile(u) {
     tagline: u.tagline,
     bio: u.bio,
     languages: u.languages,
+    story: Object.fromEntries(STORY.map((f) => [f.key, u[f.key] || ""])),
     activities: u.activities ? u.activities.split("|") : [],
     rate: u.rate,
     photo: shownPhoto(u.photo, u.show_photo),
@@ -62975,6 +63101,7 @@ app.get("/api/config", wrap(async (req, res) => {
     genders: GENDERS,
     residency: RESIDENCY,
     reportReasons: REPORT_REASONS,
+    story: STORY,
     me: u ? { id: u.id, first_name: firstName(u.name), photo: photoUrl(u.photo), status: u.status, admin: isAdmin(req, u), active: active(u), unread: await unreadCount(u.id), requests: Number((await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'pending'", u.id)).n), impersonating: req.session.impersonator ? u.name : "" } : req.session.admin ? { id: 0, first_name: "Admin", photo: "", status: "approved", admin: true } : null
   });
 }));
@@ -63008,6 +63135,7 @@ app.post("/api/register", limit("register", 5, 60), wrap(async (req, res) => {
     if (isFriend && !acts.length) throw new Invalid("activities", "Pick at least one thing you like doing");
     const rate2 = rate(b.rate, isFriend);
     const languages = text(b.languages, "languages", 200);
+    const storyVals = story(b);
     const photo = image(b.photo, "photo");
     const selfie = image(b.selfie, "selfie");
     const challenge = req.session.selfieChallenge;
@@ -63056,6 +63184,7 @@ app.post("/api/register", limit("register", 5, 60), wrap(async (req, res) => {
       throw new Invalid(f, msg);
     }
     delete req.session.selfieChallenge;
+    await run(`UPDATE users SET ${Object.keys(storyVals).map((k) => `${k} = ?`).join(", ")} WHERE id = ?`, ...Object.values(storyVals), r.insertId);
     const u = await one("SELECT * FROM users WHERE id = ?", r.insertId);
     await new Promise((ok, fail) => req.session.regenerate((e) => e ? fail(e) : ok()));
     req.session.userId = u.id;
@@ -63141,6 +63270,7 @@ app.put("/api/me", auth, wrap(async (req, res) => {
       tagline: text(b.tagline, "tagline", 120),
       bio: text(b.bio, "bio", 1200, { required: isFriend, min: 40 }),
       languages: text(b.languages, "languages", 200),
+      ...story(b),
       ...placeFields(b),
       activities: activities(b.activities).join("|"),
       rate: rate(b.rate, isFriend),
@@ -63871,6 +64001,16 @@ async function addSamples() {
         p.online ? now - i * 3e4 : now - (2 + i) * 36e5,
         now - i * 864e5
       );
+      await run(
+        "UPDATE users SET occupation = ?, unique_fact = ?, achievements = ?, dreams = ?, fav_spot = ?, ask_me = ? WHERE email = ?",
+        p.occupation,
+        p.unique_fact,
+        p.achievements,
+        p.dreams,
+        p.fav_spot,
+        p.ask_me,
+        `sample+${i + 1}@friendforhire.in`
+      );
       added++;
     } catch (e) {
       if (!isDuplicate(e)) throw e;
@@ -63883,7 +64023,27 @@ async function removeSamples() {
   for (const u of rows) await deleteMember(u);
   return rows.length;
 }
+async function fillSampleStories() {
+  const rows = await all("SELECT id, email FROM users WHERE is_demo = 1 AND unique_fact = ''");
+  if (!rows.length) return;
+  const list = sampleProfiles();
+  for (const u of rows) {
+    const n = Number((/^sample\+(\d+)@/.exec(u.email) || [])[1]);
+    const p = list[(n || u.id) % list.length];
+    await run(
+      "UPDATE users SET occupation = ?, unique_fact = ?, achievements = ?, dreams = ?, fav_spot = ?, ask_me = ? WHERE id = ?",
+      p.occupation,
+      p.unique_fact,
+      p.achievements,
+      p.dreams,
+      p.fav_spot,
+      p.ask_me,
+      u.id
+    );
+  }
+}
 async function seedDemo() {
+  await fillSampleStories().catch((e) => console.error("sample stories:", e.message));
   if (process.env.SEED_DEMO !== "true") return;
   const n = await addSamples();
   if (n) console.log(`Added ${n} sample profiles (SEED_DEMO=true)`);

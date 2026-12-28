@@ -5,7 +5,7 @@ const nextUrl = new URLSearchParams(location.search).get('next');
 if (cfg.me) location.href = nextUrl?.startsWith('/') ? nextUrl : '/me';
 if (nextUrl) $('#why-join').classList.remove('hidden');
 const form = $('#join');
-const STEPS = 6;
+const STEPS = 7;
 let step = 1;
 
 $('#fee-line').innerHTML = cfg.offer.active
@@ -147,13 +147,18 @@ function check(n) {
     const r = Number(v('rate'));
     if (!(r >= 199 && r <= 5000)) return err('rate', 'Between ₹199 and ₹5,000');
   }
-  if (n === 4 && !v('photo')) return err('photo', 'Add your profile photo');
-  if (n === 5 && !v('selfie')) return err('selfie', 'Take your live selfie');
-  if (n === 6 && !form.agree.checked) return err('agree', 'Tick to accept the rules');
+  if (n === 4) {
+    if (v('unique_fact').length < 10) return err('unique_fact', 'Tell people one unique thing about you (10+ characters)');
+    if (v('achievements').length < 10) return err('achievements', 'Share something you are proud of (10+ characters)');
+    if (v('dreams').length < 10) return err('dreams', 'Share a dream or goal (10+ characters)');
+  }
+  if (n === 5 && !v('photo')) return err('photo', 'Add your profile photo');
+  if (n === 6 && !v('selfie')) return err('selfie', 'Take your live selfie');
+  if (n === 7 && !form.agree.checked) return err('agree', 'Tick to accept the rules');
   return true;
 }
 
-const FIELD_STEP = { name: 1, email: 1, password: 1, phone: 1, dob: 1, gender: 1, linkedin: 2, instagram: 2, locality: 3, residency: 3, home_city: 3, visit_from: 3, visit_to: 3, tagline: 3, bio: 3, activities: 3, rate: 3, languages: 3, photo: 4, selfie: 5, agree: 6 };
+const FIELD_STEP = { name: 1, email: 1, password: 1, phone: 1, dob: 1, gender: 1, linkedin: 2, instagram: 2, locality: 3, residency: 3, home_city: 3, visit_from: 3, visit_to: 3, tagline: 3, bio: 3, activities: 3, rate: 3, languages: 3, occupation: 4, unique_fact: 4, achievements: 4, dreams: 4, fav_spot: 4, ask_me: 4, photo: 5, selfie: 6, agree: 7 };
 
 function show(n) {
   step = n;
@@ -163,8 +168,8 @@ function show(n) {
   $('#next').textContent = n === STEPS ? 'Create my account 🎉' : 'Next →';
   $('#nav').classList.toggle('hidden', n > STEPS);
   $('#have-acc').classList.toggle('hidden', n > STEPS);
-  if (n === 5 && !$('#challenge').textContent.startsWith('Your pose')) loadChallenge().catch(() => {});
-  if (n !== 5) stopCam();
+  if (n === 6 && !$('#challenge').textContent.startsWith('Your pose')) loadChallenge().catch(() => {});
+  if (n !== 6) stopCam();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -178,7 +183,7 @@ $('#next').addEventListener('click', async () => {
   $('#next').textContent = 'Creating…';
   try {
     await api('/api/register', { method: 'POST', body });
-    show(7);
+    show(8);
   } catch (e) {
     const s = FIELD_STEP[e.field];
     if (s) { show(s); setTimeout(() => showFieldError(form, e.field, e.message), 50); }
