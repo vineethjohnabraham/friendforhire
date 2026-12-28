@@ -347,3 +347,5 @@ nav.top .links a.btn.ghost { border-width: 1.5px; }
   .collage .c4 { width: 205px; height: 215px; right: 6px; top: 300px; }
   .collage .sticker { left: 0; top: 300px; }
 }
+.vibe-ic { width: 64px; height: 64px; margin-bottom: 14px; filter: drop-shadow(0 8px 18px rgba(255, 45, 149, .35)); transition: transform .25s; }
+.card:hover .vibe-ic { transform: rotate(-6deg) scale(1.08); }
