@@ -80,6 +80,35 @@ app.use('/api', (req, res, next) => {
 });
 
 app.use('/uploads', express.static(uploadDir, { maxAge: '7d', fallthrough: false }));
+
+// Release stamp: a fingerprint of the site files, the same in every server process.
+// The first page a browser loads after an update tells it to drop its saved copies
+// (Clear-Site-Data), and open pages see the new stamp and offer "Reload now".
+const RELEASE = (() => {
+  const h = crypto.createHash('sha1');
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) walk(f); else h.update(e.name).update(fs.readFileSync(f));
+    }
+  };
+  walk(PUBLIC);
+  for (const f of ['server.bundle.mjs', 'server.js']) {
+    try { h.update(fs.readFileSync(path.join(HERE, f))); break; } catch { /* next */ }
+  }
+  return h.digest('hex').slice(0, 12);
+})();
+
+app.get('/api/version', (req, res) => res.set('Cache-Control', 'no-store').json({ release: RELEASE }));
+
+app.use((req, res, next) => {
+  const page = req.method === 'GET' && !req.path.startsWith('/api/') && !req.path.startsWith('/uploads/') && (!path.extname(req.path) || req.path.endsWith('.html'));
+  if (page && !new RegExp(`(?:^|;\\s*)ffh_release=${RELEASE}(?:;|$)`).test(req.headers.cookie || '')) {
+    res.set('Clear-Site-Data', '"cache"');
+    res.append('Set-Cookie', `ffh_release=${RELEASE}; Path=/; Max-Age=31536000; SameSite=Lax${PROD ? '; Secure' : ''}`);
+  }
+  next();
+});
 // Pages, scripts and styles are re-checked on every visit (cheap, thanks to ETags), so an update shows up at once.
 app.use(express.static(PUBLIC, { extensions: ['html'], maxAge: 0, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 
@@ -231,6 +260,7 @@ function placeFields(b) {
 app.get('/api/config', wrap(async (req, res) => {
   const u = await currentUser(req);
   res.json({
+    release: RELEASE,
     offer: { active: offerActive(), ends: OFFER_ENDS, fee: FEE },
     activities: V.ACTIVITIES,
     localities: V.LOCALITIES,
@@ -856,7 +886,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`FriendForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ', SMTP on' : ', emails → /dev/outbox'})`);
+  console.log(`FriendForHire running on ${APP_URL}, release ${RELEASE} (${dialect}${smtpEnabled ? ', SMTP on' : ', emails → /dev/outbox'})`);
 });
 
 // ---------------------------------------------------------------- sample profiles

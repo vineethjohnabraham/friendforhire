@@ -81,6 +81,7 @@ export async function chrome() {
     await api('/api/logout', { method: 'POST', body: {} }).catch(() => {});
     location.href = '/';
   });
+  watchRelease(cfg.release);
   return cfg;
 }
 
@@ -141,4 +142,32 @@ export function residencySwitch(form, localities) {
   };
   $('#res-seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) set(b.dataset.v); });
   return set;
+}
+
+// When the site is updated while this page is open, offer a one-click reload.
+function watchRelease(current) {
+  if (!current) return;
+  let shown = false;
+  const check = async () => {
+    if (shown || document.hidden) return;
+    try {
+      const r = await fetch('/api/version', { cache: 'no-store' }).then((x) => x.json());
+      if (r.release && r.release !== current) show();
+    } catch { /* offline or restarting: try again later */ }
+  };
+  const show = () => {
+    shown = true;
+    const bar = document.createElement('div');
+    bar.className = 'update-bar';
+    bar.innerHTML = '<span>✨ FriendForHire was just updated.</span><button class="btn small" type="button">Reload now</button><button class="x" type="button" aria-label="Later">×</button>';
+    bar.querySelector('.btn').addEventListener('click', async () => {
+      try { if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k); } catch { /* ignore */ }
+      location.reload();
+    });
+    bar.querySelector('.x').addEventListener('click', () => bar.remove());
+    document.body.append(bar);
+  };
+  setInterval(check, 60000);
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('focus', check);
 }

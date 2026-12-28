@@ -269,3 +269,9 @@ nav.top .links a.btn.ghost { border-width: 1.5px; }
 
 .ph .silhouette { position: absolute; inset: 0; display: grid; place-items: end center; }
 .ph .silhouette svg { width: 78%; fill: rgba(255, 255, 255, 0.14); }
+
+.update-bar { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 200; display: flex; gap: 12px; align-items: center;
+  background: #14141c; border: 2px solid var(--pink); box-shadow: var(--glow); color: var(--text); padding: 10px 12px 10px 18px; border-radius: 999px;
+  font-weight: 600; max-width: 94vw; animation: drop .35s ease-out; }
+.update-bar .x { background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; padding: 0 6px; }
+@keyframes drop { from { transform: translate(-50%, -80px); } }

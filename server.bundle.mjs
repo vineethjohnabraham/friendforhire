@@ -62766,6 +62766,34 @@ app.use("/api", (req, res, next) => {
   next();
 });
 app.use("/uploads", import_express.default.static(uploadDir, { maxAge: "7d", fallthrough: false }));
+var RELEASE = (() => {
+  const h = crypto4.createHash("sha1");
+  const walk = (dir) => {
+    for (const e of fs5.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const f = path5.join(dir, e.name);
+      if (e.isDirectory()) walk(f);
+      else h.update(e.name).update(fs5.readFileSync(f));
+    }
+  };
+  walk(PUBLIC);
+  for (const f of ["server.bundle.mjs", "server.js"]) {
+    try {
+      h.update(fs5.readFileSync(path5.join(HERE3, f)));
+      break;
+    } catch {
+    }
+  }
+  return h.digest("hex").slice(0, 12);
+})();
+app.get("/api/version", (req, res) => res.set("Cache-Control", "no-store").json({ release: RELEASE }));
+app.use((req, res, next) => {
+  const page = req.method === "GET" && !req.path.startsWith("/api/") && !req.path.startsWith("/uploads/") && (!path5.extname(req.path) || req.path.endsWith(".html"));
+  if (page && !new RegExp(`(?:^|;\\s*)ffh_release=${RELEASE}(?:;|$)`).test(req.headers.cookie || "")) {
+    res.set("Clear-Site-Data", '"cache"');
+    res.append("Set-Cookie", `ffh_release=${RELEASE}; Path=/; Max-Age=31536000; SameSite=Lax${PROD ? "; Secure" : ""}`);
+  }
+  next();
+});
 app.use(import_express.default.static(PUBLIC, { extensions: ["html"], maxAge: 0, setHeaders: (res) => res.set("Cache-Control", "no-cache") }));
 var wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 var hits = /* @__PURE__ */ new Map();
@@ -62903,6 +62931,7 @@ function placeFields(b) {
 app.get("/api/config", wrap(async (req, res) => {
   const u = await currentUser(req);
   res.json({
+    release: RELEASE,
     offer: { active: offerActive(), ends: OFFER_ENDS, fee: FEE },
     activities: ACTIVITIES,
     localities: LOCALITIES,
@@ -63565,7 +63594,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Something went wrong on our side. Try again." });
 });
 app.listen(PORT, () => {
-  console.log(`FriendForHire running on ${APP_URL} (${dialect}${smtpEnabled ? ", SMTP on" : ", emails \u2192 /dev/outbox"})`);
+  console.log(`FriendForHire running on ${APP_URL}, release ${RELEASE} (${dialect}${smtpEnabled ? ", SMTP on" : ", emails \u2192 /dev/outbox"})`);
 });
 async function addSamples() {
   const have = await one("SELECT COUNT(*) AS n FROM users WHERE is_demo = 1");
