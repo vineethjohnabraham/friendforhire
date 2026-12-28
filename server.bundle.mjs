@@ -61928,6 +61928,25 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at BIGINT NOT NULL,
   KEY idx_reports_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS availability (
+  user_id INT UNSIGNED NOT NULL,
+  weekday TINYINT NOT NULL,
+  start_hour TINYINT NOT NULL,
+  end_hour TINYINT NOT NULL,
+  KEY idx_availability_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS dms (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  from_id INT UNSIGNED NOT NULL,
+  to_id INT UNSIGNED NOT NULL,
+  body VARCHAR(1000) NOT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  KEY idx_dms_from (from_id),
+  KEY idx_dms_to (to_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `;
 var SQLITE_SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -61991,6 +62010,16 @@ CREATE TABLE IF NOT EXISTS reports (
   reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS availability (
+  user_id INTEGER NOT NULL, weekday INTEGER NOT NULL, start_hour INTEGER NOT NULL, end_hour INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_availability_user ON availability(user_id);
+CREATE TABLE IF NOT EXISTS dms (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL,
+  body TEXT NOT NULL, is_read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dms_from ON dms(from_id);
+CREATE INDEX IF NOT EXISTS idx_dms_to ON dms(to_id);
 `;
 var impl;
 async function mysqlImpl() {
@@ -62824,7 +62853,7 @@ async function currentUser(req) {
   });
   return u;
 }
-var isAdmin = (req, u) => req.session.admin === true || Boolean(u && u.email_verified && ADMIN_EMAILS.includes(u.email));
+var isAdmin = (req, u) => !req.session.impersonator && req.session.admin === true || !req.session.impersonator && Boolean(u && u.email_verified && ADMIN_EMAILS.includes(u.email));
 var feeOk = (u) => u.fee_status === "waived" || u.fee_status === "paid";
 var active = (u) => u.status === "approved" && Boolean(u.email_verified) && feeOk(u);
 var auth = wrap(async (req, res, next) => {
@@ -62938,7 +62967,7 @@ app.get("/api/config", wrap(async (req, res) => {
     genders: GENDERS,
     residency: RESIDENCY,
     reportReasons: REPORT_REASONS,
-    me: u ? { id: u.id, first_name: firstName(u.name), photo: photoUrl(u.photo), status: u.status, admin: isAdmin(req, u) } : req.session.admin ? { id: 0, first_name: "Admin", photo: "", status: "approved", admin: true } : null
+    me: u ? { id: u.id, first_name: firstName(u.name), photo: photoUrl(u.photo), status: u.status, admin: isAdmin(req, u), active: active(u), unread: await unreadCount(u.id), requests: Number((await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'pending'", u.id)).n), impersonating: req.session.impersonator ? u.name : "" } : req.session.admin ? { id: 0, first_name: "Admin", photo: "", status: "approved", admin: true } : null
   });
 }));
 app.get("/api/stats", wrap(async (req, res) => {
@@ -63094,7 +63123,7 @@ app.post("/api/reset", limit("reset", 10, 60), wrap(async (req, res) => {
   });
   res.json({ ok: true });
 }));
-app.get("/api/me", auth, (req, res) => res.json(ownProfile(req.user, req)));
+app.get("/api/me", auth, wrap(async (req, res) => res.json({ ...ownProfile(req.user, req), availability: await availabilityOf(req.user.id) })));
 app.put("/api/me", auth, wrap(async (req, res) => {
   const b = req.body || {};
   const u = req.user;
@@ -63220,6 +63249,7 @@ app.post("/api/hires", limit("hire", 20, 60), auth, wrap(async (req, res) => {
     if (!(hours >= 1 && hours <= 6)) throw new Invalid("hours", "Book between 1 and 6 hours");
     const date = hireDate(b.date);
     const start = hireTime(b.start_time, hours);
+    if (!await slotFree(f, date, start, hours)) throw new Invalid("start_time", `${firstName(f.name)} isn't free for ${hours} hour${hours > 1 ? "s" : ""} from ${start} on that day. Pick another time.`);
     if (f.residency === "visiting" && (date < f.visit_from || date > f.visit_to)) {
       throw new Invalid("date", `${firstName(f.name)} is in Bengaluru from ${prettyDate(f.visit_from)} to ${prettyDate(f.visit_to)}. Pick a date in that window.`);
     }
@@ -63251,6 +63281,21 @@ You earn: \u20B9${f.rate * hours}${note ? `
         })
       });
     }
+    sendLater({
+      to: me.email,
+      subject: `Request sent to ${firstName(f.name)} \u23F3`,
+      ...layout({
+        heading: `Your request is with ${firstName(f.name)}`,
+        intro: `${activity} \xB7 ${prettyDate(date)} at ${start} \xB7 ${hours} hr${hours > 1 ? "s" : ""}
+Where: ${place}
+Total: \u20B9${f.rate * hours} (pay after you meet)
+
+We'll email you as soon as ${firstName(f.name)} accepts or declines. You can also follow it on My hangouts.`,
+        button: "See my hangouts",
+        url: `${APP_URL}/me#hires`,
+        outro: "Strictly platonic, public places only. Never pay anything in advance."
+      })
+    });
     res.json({ ok: true, id: r.insertId });
   } catch (e) {
     if (e instanceof Invalid) return res.status(400).json({ error: e.message, field: e.field });
@@ -63373,7 +63418,8 @@ app.get("/admin/selfie/:id", adminOnly, wrap(async (req, res) => {
   res.set("Cache-Control", "private, no-store");
   res.sendFile(path5.join(privateDir, path5.basename(u.selfie)));
 }));
-app.post("/api/admin/users/:id/:action", adminOnly, wrap(async (req, res) => {
+app.post("/api/admin/users/:id/:action", adminOnly, wrap(async (req, res, next) => {
+  if (req.params.action === "login-as") return next();
   const u = await one("SELECT * FROM users WHERE id = ?", Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: "Not found" });
   const err = await adminAction(u, req.params.action, String(req.body?.note || "").trim().slice(0, 300));
@@ -63387,6 +63433,8 @@ async function deleteMember(u) {
   for (const h of hires) await run("DELETE FROM messages WHERE hire_id = ?", h.id);
   await run("DELETE FROM hires WHERE client_id = ? OR friend_id = ?", u.id, u.id);
   await run("DELETE FROM reports WHERE reporter_id = ? OR target_id = ?", u.id, u.id);
+  await run("DELETE FROM availability WHERE user_id = ?", u.id);
+  await run("DELETE FROM dms WHERE from_id = ? OR to_id = ?", u.id, u.id);
   await run("DELETE FROM tokens WHERE user_id = ?", u.id);
   await run("DELETE FROM sessions WHERE sess LIKE ?", `%"userId":${u.id},%`).catch(() => {
   });
@@ -63455,6 +63503,165 @@ app.get("/api/admin/reports", adminOnly, wrap(async (req, res) => {
 app.post("/api/admin/reports/:id/close", adminOnly, wrap(async (req, res) => {
   await run("UPDATE reports SET status = 'closed' WHERE id = ?", Number(req.params.id) || 0);
   res.json({ ok: true });
+}));
+var DEFAULT_HOURS = [10, 20];
+var istNow = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(/* @__PURE__ */ new Date()).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
+};
+var weekdayOf = (d) => (/* @__PURE__ */ new Date(`${d}T12:00:00Z`)).getUTCDay();
+var hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+async function availabilityOf(userId) {
+  const rows = await all("SELECT weekday, start_hour, end_hour FROM availability WHERE user_id = ? ORDER BY weekday, start_hour", userId);
+  return rows.length ? rows.map((r) => ({ weekday: Number(r.weekday), start: Number(r.start_hour), end: Number(r.end_hour) })) : [0, 1, 2, 3, 4, 5, 6].map((w) => ({ weekday: w, start: DEFAULT_HOURS[0], end: DEFAULT_HOURS[1], default: true }));
+}
+async function freeSlots(f, date) {
+  if (f.residency === "visiting" && (date < f.visit_from || date > f.visit_to)) return [];
+  const now = istNow();
+  if (date < now.date) return [];
+  const ranges = (await availabilityOf(f.id)).filter((r) => r.weekday === weekdayOf(date));
+  const busy = (await all("SELECT start_time, hours FROM hires WHERE friend_id = ? AND date = ? AND status IN ('pending','accepted')", f.id, date)).map((h) => {
+    const [hh, mm] = h.start_time.split(":").map(Number);
+    const st = hh * 60 + mm;
+    return [st, st + Number(h.hours) * 60];
+  });
+  const isFree = (m) => !busy.some(([a, b]) => m < b && m + 60 > a);
+  const out = [];
+  for (const r of ranges) {
+    for (let h = Math.max(r.start, 8); h < Math.min(r.end, 22); h++) {
+      const m = h * 60;
+      if (date === now.date && m < now.minutes + 60) continue;
+      if (!isFree(m)) continue;
+      let run2 = 1;
+      while (h + run2 < Math.min(r.end, 22) && isFree(m + run2 * 60) && run2 < 6) run2++;
+      out.push({ time: hhmm(m), max_hours: run2 });
+    }
+  }
+  return out;
+}
+async function slotFree(f, date, start, hours) {
+  const slot = (await freeSlots(f, date)).find((s) => s.time === start);
+  return Boolean(slot && slot.max_hours >= hours);
+}
+app.get("/api/friends/:id/slots", wrap(async (req, res) => {
+  if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: "Join free to book", join: true });
+  const f = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND is_friend = 1", Number(req.params.id) || 0);
+  if (!f) return res.status(404).json({ error: "Not available" });
+  const date = /^\d{4}-\d\d-\d\d$/.test(req.query.date || "") ? req.query.date : istNow().date;
+  res.json({ date, slots: await freeSlots(f, date) });
+}));
+app.put("/api/me/availability", auth, wrap(async (req, res) => {
+  const list = Array.isArray(req.body?.availability) ? req.body.availability : null;
+  if (!list || list.length > 21) return res.status(400).json({ error: "Invalid availability" });
+  const clean = [];
+  for (const r of list) {
+    const w = Number(r.weekday);
+    const st = Number(r.start);
+    const en = Number(r.end);
+    if (![0, 1, 2, 3, 4, 5, 6].includes(w) || !(st >= 8 && st < 22) || !(en > st && en <= 22)) return res.status(400).json({ error: "Hours must be between 8 am and 10 pm" });
+    clean.push([w, st, en]);
+  }
+  await run("DELETE FROM availability WHERE user_id = ?", req.user.id);
+  for (const [w, st, en] of clean) await run("INSERT INTO availability (user_id, weekday, start_hour, end_hour) VALUES (?, ?, ?, ?)", req.user.id, w, st, en);
+  if (!clean.length) await run("INSERT INTO availability (user_id, weekday, start_hour, end_hour) VALUES (?, 0, 8, 8)", req.user.id);
+  res.json({ availability: await availabilityOf(req.user.id) });
+}));
+var unreadCount = async (uid) => Number((await one("SELECT COUNT(*) AS n FROM dms WHERE to_id = ? AND is_read = 0", uid)).n);
+var lastMailed = /* @__PURE__ */ new Map();
+app.get("/api/conversations", auth, wrap(async (req, res) => {
+  const me = req.user.id;
+  const rows = await all(`SELECT other_id, MAX(id) AS last_id FROM (
+      SELECT id, CASE WHEN from_id = ? THEN to_id ELSE from_id END AS other_id FROM dms WHERE from_id = ? OR to_id = ?
+    ) t GROUP BY other_id ORDER BY last_id DESC LIMIT 100`, me, me, me);
+  const out = [];
+  for (const r of rows) {
+    const u = await one("SELECT * FROM users WHERE id = ?", r.other_id);
+    if (!u) continue;
+    const last = await one("SELECT from_id, body, created_at FROM dms WHERE id = ?", r.last_id);
+    const unread = await one("SELECT COUNT(*) AS n FROM dms WHERE from_id = ? AND to_id = ? AND is_read = 0", u.id, me);
+    out.push({ user: { id: u.id, name: firstName(u.name), photo: photoUrl(u.photo) }, last: { mine: last.from_id === me, body: last.body, at: Number(last.created_at) }, unread: Number(unread.n) });
+  }
+  res.json(out);
+}));
+app.get("/api/dm/:userId", auth, wrap(async (req, res) => {
+  const me = req.user.id;
+  const other = await one("SELECT * FROM users WHERE id = ?", Number(req.params.userId) || 0);
+  if (!other || other.status === "banned") return res.status(404).json({ error: "Member not found" });
+  const rows = await all("SELECT * FROM (SELECT * FROM dms WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ORDER BY id DESC LIMIT 300) t ORDER BY id", me, other.id, other.id, me);
+  await run("UPDATE dms SET is_read = 1 WHERE from_id = ? AND to_id = ? AND is_read = 0", other.id, me);
+  res.json({
+    user: { id: other.id, name: firstName(other.name), photo: photoUrl(other.photo), demo: Boolean(other.is_demo) },
+    can_send: active(req.user) && !other.is_demo && other.status === "approved",
+    messages: rows.map((m) => ({ id: m.id, mine: m.from_id === me, body: m.body, at: Number(m.created_at) }))
+  });
+}));
+app.post("/api/dm/:userId", limit("dm", 60, 10), auth, wrap(async (req, res) => {
+  const me = req.user;
+  const other = await one("SELECT * FROM users WHERE id = ?", Number(req.params.userId) || 0);
+  if (!other || other.id === me.id || other.status === "banned") return res.status(404).json({ error: "Member not found" });
+  if (!active(me)) return res.status(403).json({ error: "You can send messages once your profile is verified." });
+  if (other.is_demo) return res.status(403).json({ error: "This is a sample profile, so it can't receive messages." });
+  if (other.status !== "approved") return res.status(403).json({ error: "This member can't receive messages right now." });
+  let body;
+  try {
+    body = text(req.body?.body, "body", 1e3, { required: true });
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  await run("INSERT INTO dms (from_id, to_id, body, created_at) VALUES (?, ?, ?, ?)", me.id, other.id, body, Date.now());
+  const key = `${me.id}>${other.id}`;
+  if (Date.now() - (lastMailed.get(key) || 0) > 15 * 6e4) {
+    lastMailed.set(key, Date.now());
+    sendLater({ to: other.email, subject: `\u{1F4AC} New message from ${firstName(me.name)}`, ...layout({
+      heading: `${firstName(me.name)} sent you a message`,
+      intro: `\u201C${body.slice(0, 300)}\u201D`,
+      button: "Reply",
+      url: `${APP_URL}/messages?with=${me.id}`,
+      outro: "Keep it friendly and platonic. Never share money in advance. Report anything that feels off."
+    }) });
+  }
+  for (const to of NOTIFY_EMAILS) {
+    sendLater({ to, subject: `\u{1F4AC} ${me.name} \u2192 ${other.name}`, ...layout({
+      heading: "New message on FriendForHire",
+      intro: `From: ${me.name} (${me.email})
+To: ${other.name} (${other.email})
+
+\u201C${body}\u201D`,
+      button: "Open all messages",
+      url: `${APP_URL}/admin#messages`
+    }) });
+  }
+  res.json({ ok: true });
+}));
+app.get("/api/admin/messages", adminOnly, wrap(async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 60);
+  const p = [];
+  let where = "";
+  if (q) {
+    where = "WHERE a.name LIKE ? OR a.email LIKE ? OR b.name LIKE ? OR b.email LIKE ? OR d.body LIKE ?";
+    p.push(...Array(5).fill(`%${q}%`));
+  }
+  const dms = await all(`SELECT d.id, d.body, d.created_at, d.is_read, a.id AS from_id, a.name AS from_name, a.email AS from_email, b.id AS to_id, b.name AS to_name, b.email AS to_email
+    FROM dms d JOIN users a ON a.id = d.from_id JOIN users b ON b.id = d.to_id ${where} ORDER BY d.id DESC LIMIT 300`, ...p);
+  const chats = await all(`SELECT m.id, m.body, m.created_at, a.id AS from_id, a.name AS from_name, h.id AS hire_id, h.client_id, h.friend_id
+    FROM messages m JOIN users a ON a.id = m.sender_id JOIN hires h ON h.id = m.hire_id ORDER BY m.id DESC LIMIT 100`);
+  res.json({ dms: dms.map((m) => ({ ...m, created_at: Number(m.created_at) })), hire_chats: chats.map((m) => ({ ...m, created_at: Number(m.created_at) })) });
+}));
+app.post("/api/admin/users/:id/login-as", adminOnly, wrap(async (req, res) => {
+  const u = await one("SELECT * FROM users WHERE id = ?", Number(req.params.id) || 0);
+  if (!u || u.is_demo) return res.status(404).json({ error: "Member not found" });
+  req.session.impersonator = { admin: req.session.admin === true, userId: req.session.admin ? null : req.user?.id ?? null };
+  req.session.admin = false;
+  req.session.userId = u.id;
+  res.json({ ok: true, next: "/me" });
+}));
+app.post("/api/admin/back", wrap(async (req, res) => {
+  const imp = req.session.impersonator;
+  if (!imp) return res.status(400).json({ error: "Not viewing as a member" });
+  delete req.session.impersonator;
+  req.session.admin = imp.admin;
+  req.session.userId = imp.userId;
+  res.json({ ok: true, next: "/admin" });
 }));
 var REVIEW_SECRET = sessionSecret();
 var reviewSig = (id, exp) => crypto4.createHmac("sha256", REVIEW_SECRET).update(`review:${id}:${exp}`).digest("hex").slice(0, 40);

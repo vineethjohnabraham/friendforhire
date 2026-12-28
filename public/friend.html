@@ -10,22 +10,6 @@
 </head>
 <body>
 <main class="wrap"><div id="profile"></div></main>
-<dialog id="hire-dlg">
-  <form id="hire-form" novalidate>
-    <h2>Hire <span class="pink" id="h-name"></span> 💖</h2>
-    <div class="f"><label>Activity</label><select name="activity" id="h-act"></select></div>
-    <div class="row">
-      <div class="f"><label>Date</label><input type="date" name="date" required></div>
-      <div class="f"><label>Start time</label><select name="start_time" id="h-time"></select></div>
-    </div>
-    <div class="f"><label>How long?</label><select name="hours" id="h-hours"></select></div>
-    <div class="f"><label>Where? <span class="hint">public place only — cafe, mall, park, venue</span></label><input name="place" maxlength="160" placeholder="e.g. Third Wave Coffee, 12th Main Indiranagar"></div>
-    <div class="f"><label>Say hi <span class="hint">(optional)</span></label><textarea name="note" maxlength="500" placeholder="What would make this hangout great?"></textarea></div>
-    <p>Total: <b class="pink" id="h-total"></b> <span class="small muted">· pay your friend after you meet, never in advance</span></p>
-    <div class="f"><label class="check"><input type="checkbox" name="agree"> I confirm this meetup is strictly platonic, in a public place, and I'll follow the community rules.</label></div>
-    <div class="wizard nav" style="margin:18px 0 0;width:auto"><button type="button" class="btn dark" id="h-cancel">Cancel</button><button class="btn">Send request 🚀</button></div>
-  </form>
-</dialog>
 <dialog id="report-dlg">
   <form id="report-form">
     <h2>Report <span class="pink" id="r-name"></span></h2>

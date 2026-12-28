@@ -26,32 +26,45 @@ function renderStatus() {
 }
 
 // ---- hires
-const LABEL = { pending: 'Waiting', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled', completed: 'Done' };
+const fmtDate = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+function statusText(h) {
+  const n = esc(h.other.name);
+  if (h.role === 'client') return { pending: `⏳ Waiting for ${n} to accept`, accepted: `✅ ${n} accepted. See you there!`, declined: `${n} can't make it`, cancelled: 'Cancelled', completed: 'Done 💖' }[h.status];
+  return { pending: '🔔 Action needed: accept or decline', accepted: '✅ You accepted', declined: 'You declined', cancelled: 'Cancelled', completed: 'Done 💖' }[h.status];
+}
 let hires = [];
 const openChats = new Set();
 async function loadHires() {
   hires = await api('/api/hires');
   const box = $('#tab-hires');
+  const justSent = Number(params.get('requested'));
+  const sent = justSent && hires.find((h) => h.id === justSent);
+  const banner = sent ? `<div class="card glow notice"><div class="big">📨</div><div><h2 style="margin:0 0 4px">Request sent to ${esc(sent.other.name)}!</h2>
+    <div class="muted">${esc(sent.activity)} · ${fmtDate(sent.date)} at ${sent.start_time} · ${sent.hours}h · ${inr(sent.total)}</div>
+    <div style="margin-top:6px">${sent.status === 'pending' ? `Now waiting for ${esc(sent.other.name)} to accept. We've emailed you a copy, and we'll email you again the moment they reply. You can also message them meanwhile.` : statusText(sent)}</div></div></div>` : '';
   if (!hires.length) {
     box.innerHTML = `<div class="card" style="text-align:center"><h3>No hangouts yet 👀</h3><p class="muted">${me.active ? 'Find someone fun to hang out with!' : 'Once you are verified you can hire friends and get hired.'}</p><a class="btn" href="/browse">Browse friends</a></div>`;
     return;
   }
-  box.innerHTML = hires.map((h) => {
+  // Requests waiting for my answer first, then upcoming, then the rest
+  const rank = (h) => (h.role === 'friend' && h.status === 'pending' ? 0 : ['pending', 'accepted'].includes(h.status) ? 1 : 2);
+  const sorted = [...hires].sort((x, y) => rank(x) - rank(y));
+  box.innerHTML = banner + sorted.map((h) => {
     const acts = [];
-    if (h.role === 'friend' && h.status === 'pending') acts.push(['accept', 'Accept', 'ok'], ['decline', 'Decline', 'danger']);
-    if (['pending', 'accepted'].includes(h.status)) acts.push(['chat', '💬 Chat', 'dark']);
+    if (h.role === 'friend' && h.status === 'pending') acts.push(['accept', '✓ Accept', 'ok'], ['decline', 'Decline', 'danger']);
     if (h.role === 'client' && h.status === 'accepted') acts.push(['complete', 'Mark done', 'ok']);
     if (['pending', 'accepted'].includes(h.status)) acts.push(['cancel', 'Cancel', 'dark']);
     acts.push(['report', '🚩', 'dark']);
-    return `<div class="hire" data-id="${h.id}">
+    const attention = h.role === 'friend' && h.status === 'pending';
+    return `<div class="hire${attention ? ' attention' : ''}" data-id="${h.id}">
       <div class="pic ph">${photoHtml(h.other)}</div>
-      <div><b>${h.role === 'client' ? `You hired ${esc(h.other.name)}` : `${esc(h.other.name)} wants to hire you`}</b> <span class="status-pill ${h.status}">${LABEL[h.status]}</span>
-        <div class="small muted">${esc(h.activity)} · ${new Date(`${h.date}T12:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} at ${h.start_time} · ${h.hours}h · 📍 ${esc(h.place)} · <b class="pink">${inr(h.total)}</b></div>
+      <div><b>${h.role === 'client' ? `You asked ${esc(h.other.name)} to hang out` : `${esc(h.other.name)} wants to hang out with you`}</b>
+        <div style="margin:4px 0"><span class="status-pill ${h.status}">${statusText(h)}</span></div>
+        <div class="small muted">${esc(h.activity)} · ${fmtDate(h.date)} at ${h.start_time} · ${h.hours}h · 📍 ${esc(h.place)} · <b class="pink">${inr(h.total)}</b></div>
         ${h.note ? `<div class="small" style="margin-top:4px">“${esc(h.note)}”</div>` : ''}</div>
-      <div class="acts">${acts.map(([a, l, c]) => `<button class="btn small ${c}" data-act="${a}">${l}</button>`).join('')}</div>
+      <div class="acts"><a class="btn small dark" href="/messages?with=${h.other.id}">💬 Message</a>${acts.map(([a, l, c]) => `<button class="btn small ${c}" data-act="${a}">${l}</button>`).join('')}</div>
       <div class="chat hidden"></div></div>`;
   }).join('');
-  for (const id of openChats) toggleChat(id, true);
 }
 
 async function toggleChat(id, keepOpen = false) {
@@ -106,6 +119,7 @@ const setRole = (v) => {
   isFriend = v;
   $$('#role-seg button').forEach((x) => x.classList.toggle('on', (x.dataset.v === '1') === v));
   $('.friend-only').classList.toggle('hidden', !v);
+  $('.friend-hours')?.classList.toggle('hidden', !v);
 };
 $('#role-seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setRole(b.dataset.v === '1'); });
 function fillForm() {
@@ -146,6 +160,26 @@ function tab(name) {
 }
 $$('#tabs [data-tab]').forEach((b) => b.addEventListener('click', () => tab(b.dataset.tab)));
 $('#logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST', body: {} }); location.href = '/'; });
+
+// ---- weekly hours
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const hourOpts = (sel, from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  .map((x) => `<option value="${x}" ${x === sel ? 'selected' : ''}>${((x + 11) % 12) + 1} ${x < 12 ? 'am' : 'pm'}</option>`).join('');
+function renderHours() {
+  const av = me.availability || [];
+  $('#hours').innerHTML = [1, 2, 3, 4, 5, 6, 0].map((w) => {
+    const r = av.find((x) => x.weekday === w && x.end > x.start);
+    return `<div class="hours-row" data-w="${w}"><label class="check" style="margin:0;min-width:130px"><input type="checkbox" ${r ? 'checked' : ''}> ${DAYS[w]}</label>
+      <select class="h-from">${hourOpts(r ? r.start : 10, 8, 21)}</select><span class="muted">to</span><select class="h-to">${hourOpts(r ? r.end : 20, 9, 22)}</select></div>`;
+  }).join('');
+}
+$('#save-hours').addEventListener('click', async () => {
+  const availability = $('#hours .hours-row').filter((r) => $('input', r).checked)
+    .map((r) => ({ weekday: Number(r.dataset.w), start: Number($('.h-from', r).value), end: Number($('.h-to', r).value) }));
+  if (availability.some((x) => x.end <= x.start)) return toast('End time must be after start time', true);
+  try { const r = await api('/api/me/availability', { method: 'PUT', body: { availability } }); me.availability = r.availability; renderHours(); toast('Hours saved 🗓️'); } catch (err) { toast(err.message, true); }
+});
+renderHours();
 
 renderStatus();
 fillForm();

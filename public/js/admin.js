@@ -2,7 +2,7 @@ import { $, $$, api, chrome, toast, photoHtml, esc, inr, whereLine } from './app
 
 const cfg = await chrome();
 if (!cfg.me?.admin) { location.href = '/login?next=/admin'; throw new Error('admin only'); }
-let tab = 'pending';
+let tab = location.hash === '#messages' ? 'messages' : 'pending';
 
 async function stats() {
   const s = await api('/api/admin/stats');
@@ -22,6 +22,20 @@ const ago = (t) => { const h = Math.round((Date.now() - t) / 3600e3); return h <
 async function load() {
   $$('#tabs [data-s]').forEach((b) => b.classList.toggle('dark', b.dataset.s !== tab));
   $('#howto').classList.toggle('hidden', tab !== 'pending');
+  history.replaceState(null, '', tab === 'messages' ? '#messages' : location.pathname);
+  if (tab === 'messages') {
+    const q = $('#q').value.trim();
+    const r = await api(`/api/admin/messages?q=${encodeURIComponent(q)}`);
+    $('#list').innerHTML = `<p class="small muted">Every direct message between members, newest first. Search by name, email or words. A copy of each new message is also emailed to you.</p>
+      ${r.dms.length ? `<table class="admin"><tr><th>When</th><th>From</th><th>To</th><th>Message</th><th></th></tr>${r.dms.map((m) => `<tr>
+        <td class="small">${new Date(m.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td>
+        <td><b>${esc(m.from_name)}</b><br><span class="small muted">${esc(m.from_email)}</span></td>
+        <td><b>${esc(m.to_name)}</b><br><span class="small muted">${esc(m.to_email)}${m.is_read ? ' · read' : ' · unread'}</span></td>
+        <td style="white-space:pre-wrap;max-width:420px">${esc(m.body)}</td>
+        <td><button class="btn small dark" data-loginas="${m.from_id}">Log in as sender</button></td></tr>`).join('')}</table>` : '<p class="muted">No messages yet.</p>'}
+      ${r.hire_chats.length ? `<h3 style="margin-top:26px">Older hangout chats</h3><table class="admin">${r.hire_chats.map((m) => `<tr><td class="small">${new Date(m.created_at).toLocaleString('en-IN')}</td><td><b>${esc(m.from_name)}</b> (hangout #${m.hire_id})</td><td>${esc(m.body)}</td></tr>`).join('')}</table>` : ''}`;
+    return;
+  }
   if (tab === 'reports') {
     const rows = await api('/api/admin/reports');
     $('#list').innerHTML = rows.length ? `<table class="admin"><tr><th>When</th><th>Reported</th><th>By</th><th>Reason</th><th></th></tr>${rows.map((r) => `<tr>
@@ -53,6 +67,7 @@ async function load() {
         ${u.fee_status === 'due' ? '<button class="btn small dark" data-a="fee-paid">Mark fee paid</button><button class="btn small dark" data-a="waive-fee">Waive fee</button>' : ''}
         ${u.status === 'banned' ? '<button class="btn small dark" data-a="unban">Unban</button>' : '<button class="btn small danger" data-a="ban">Ban</button>'}
         ${u.email_verified ? '' : '<button class="btn small dark" data-a="resend-verify">📧 Resend verification email</button>'}
+        <button class="btn small dark" data-loginas="${u.id}">👀 Log in as</button>
         <button class="btn small danger" data-a="delete">🗑️ Delete</button>
       </div>
     </div></div>`).join('') || '<p class="muted">Nobody here.</p>';
@@ -61,6 +76,10 @@ async function load() {
 $('#list').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.loginas) {
+    try { const r = await api(`/api/admin/users/${b.dataset.loginas}/login-as`, { method: 'POST', body: {} }); location.href = r.next; } catch (err) { toast(err.message, true); }
+    return;
+  }
   try {
     if (b.dataset.close) { await api(`/api/admin/reports/${b.dataset.close}/close`, { method: 'POST', body: {} }); }
     else if (b.dataset.ban) {

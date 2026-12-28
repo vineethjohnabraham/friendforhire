@@ -1,4 +1,4 @@
-import { $, api, chrome, photoHtml, esc, inr, toast, showFieldError, GENDER_EMOJI, whereLine } from './app.js';
+import { $, $$, api, chrome, photoHtml, esc, inr, toast, showFieldError, GENDER_EMOJI, whereLine } from './app.js';
 
 const cfg = await chrome();
 const id = Number(location.pathname.split('/').pop());
@@ -11,14 +11,18 @@ try {
   throw new Error('not found');
 }
 document.title = `${f.first_name}, ${f.age} · FriendForHire.in`;
+const me = cfg.me;
+const isMe = me && me.id === f.id;
 const v = f.verified;
 const tick = (ok, label) => `<div class="${ok ? 'y' : 'n'}">${ok ? '✅' : '◻️'} ${label}</div>`;
+
 $('#profile').innerHTML = `<div class="profile">
   <div>
     <div class="ph">${photoHtml(f, f.online ? '<span class="online">Online now</span>' : '')}</div>
+    ${!isMe ? `<a class="btn ghost" style="width:100%;margin-top:14px" href="/messages?with=${f.id}">💬 Message ${esc(f.first_name)}</a>` : ''}
     <div class="card" style="margin-top:16px">
       <b>Verification</b>
-      <div class="verif">${tick(v.selfie, 'Live selfie matched to photo')}${tick(v.email, 'Email confirmed')}${tick(v.linkedin, 'LinkedIn linked')}${tick(v.instagram, 'Instagram linked')}</div>
+      <div class="verif">${f.demo ? '<div class="n">🧪 Sample profile for preview</div>' : `${tick(v.selfie, 'Live selfie matched to photo')}${tick(v.email, 'Email confirmed')}${tick(v.linkedin, 'LinkedIn linked')}${tick(v.instagram, 'Instagram linked')}`}</div>
     </div>
   </div>
   <div>
@@ -26,56 +30,105 @@ $('#profile').innerHTML = `<div class="profile">
     <h1 class="mega" style="font-size:clamp(40px,6vw,72px);margin:14px 0">${esc(f.first_name)} <span class="pink">✦</span></h1>
     <p style="font-size:20px">${esc(f.tagline)}</p>
     <p class="muted">${whereLine(f)}${f.languages ? ` · 🗣️ ${esc(f.languages)}` : ''}${f.meetups ? ` · 🤝 ${f.meetups} meetups` : ''}</p>
-    <div class="card glow" style="margin:22px 0">
-      <p style="white-space:pre-line;margin:0">${esc(f.bio)}</p>
-    </div>
+    <div class="card glow" style="margin:22px 0"><p style="white-space:pre-line;margin:0">${esc(f.bio)}</p></div>
     <h3>Down for</h3>
     <div class="chips">${f.activities.map((a) => `<span class="chip on">${esc(a)}</span>`).join('')}</div>
-    ${f.is_friend ? `<div class="card" style="margin-top:26px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
-      <div><span class="rate" style="font:900 34px var(--display);color:var(--pink)">${inr(f.rate)}</span><span class="muted">/hour</span><div class="small muted">Strictly platonic · public places · 8 am – 10 pm</div></div>
-      <button class="btn" id="hire-btn">Hire ${esc(f.first_name)} as a friend 💖</button></div>` : ''}
+    ${f.is_friend && !isMe ? `<div class="card glow book" id="book">
+      <div class="book-head"><div><h2 style="margin:0">Book ${esc(f.first_name)}</h2><div class="small muted">Strictly platonic · public places · pay after you meet</div></div>
+        <div><span class="rate" style="font:800 30px var(--display);color:var(--pink)">${inr(f.rate)}</span><span class="muted">/hour</span></div></div>
+      <div class="small muted" style="margin:14px 0 6px">1. Pick a day</div>
+      <div class="days" id="days"></div>
+      <div class="small muted" style="margin:16px 0 6px">2. Pick a start time</div>
+      <div class="slots" id="slots"></div>
+      <form id="hire-form" class="hidden" novalidate>
+        <div class="small muted" style="margin:16px 0 6px">3. The plan</div>
+        <div class="row">
+          <div class="f"><label>How long?</label><select name="hours" id="h-hours"></select></div>
+          <div class="f"><label>Activity</label><select name="activity">${f.activities.map((a) => `<option>${esc(a)}</option>`).join('')}</select></div>
+        </div>
+        <div class="f"><label>Where? <span class="hint">public place only — cafe, mall, park, venue</span></label><input name="place" maxlength="160" placeholder="e.g. Third Wave Coffee, 12th Main Indiranagar"></div>
+        <div class="f"><label>Say hi <span class="hint">(optional)</span></label><textarea name="note" maxlength="500" placeholder="What would make this hangout great?"></textarea></div>
+        <input type="hidden" name="date"><input type="hidden" name="start_time">
+        <div class="f"><label class="check"><input type="checkbox" name="agree"> I confirm this meetup is strictly platonic, in a public place, and I'll follow the community rules.</label></div>
+        <div class="book-foot"><div><b id="h-when"></b><div>Total <b class="pink" id="h-total"></b></div></div><button class="btn">Request booking 🚀</button></div>
+      </form>
+    </div>` : ''}
     <p class="small" style="margin-top:20px"><a href="#" id="report-link">🚩 Report this profile</a></p>
-    ${f.demo ? '<p class="small muted">Sample profile for preview.</p>' : ''}
   </div></div>`;
 
-// ---- hire dialog
-const dlg = $('#hire-dlg');
+// ---- booking: days → slots → plan
 const form = $('#hire-form');
-$('#h-name').textContent = f.first_name;
-$('#h-act').innerHTML = f.activities.map((a) => `<option>${esc(a)}</option>`).join('');
-const times = [];
-for (let m = 8 * 60; m <= 21 * 60; m += 30) times.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
-$('#h-time').innerHTML = times.map((t) => `<option ${t === '17:00' ? 'selected' : ''}>${t}</option>`).join('');
-$('#h-hours').innerHTML = [1, 2, 3, 4, 5, 6].map((h) => `<option value="${h}" ${h === 2 ? 'selected' : ''}>${h} hour${h > 1 ? 's' : ''}</option>`).join('');
-const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-form.date.min = f.residency === 'visiting' && f.visit_from > today ? f.visit_from : today;
-if (f.residency === 'visiting') form.date.max = f.visit_to;
-form.date.value = form.date.min;
-const total = () => { $('#h-total').textContent = inr(f.rate * Number(form.hours.value)); };
-form.hours.addEventListener('change', total);
-total();
-
-$('#hire-btn')?.addEventListener('click', () => {
-  if (!cfg.me) { location.href = `/join?next=${encodeURIComponent(location.pathname)}`; return; }
-  if (cfg.me.status !== 'approved') { toast("You can hire once your profile is verified. Hang tight! ⏳", true); return; }
-  dlg.showModal();
-});
-$('#h-cancel').addEventListener('click', () => dlg.close());
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const body = Object.fromEntries(new FormData(form));
-  body.agree = form.agree.checked;
-  body.friend_id = f.id;
-  body.hours = Number(body.hours);
-  try {
-    await api('/api/hires', { method: 'POST', body });
-    dlg.close();
-    toast(`Request sent to ${f.first_name}! We'll email you when they reply 🎉`);
-    setTimeout(() => { location.href = '/me#hires'; }, 1500);
-  } catch (err) {
-    if (!showFieldError(form, err.field, err.message)) toast(err.message, true);
+if (form) {
+  const todayIST = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const addDays = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  let first = todayIST;
+  if (f.residency === 'visiting' && f.visit_from > first) first = f.visit_from;
+  const days = [];
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(first, i);
+    if (f.residency === 'visiting' && d > f.visit_to) break;
+    days.push(d);
   }
-});
+  const label = (d) => {
+    const x = new Date(`${d}T12:00:00Z`);
+    return { wd: d === todayIST ? 'Today' : x.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' }), day: x.getUTCDate(), mon: x.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' }) };
+  };
+  $('#days').innerHTML = days.map((d) => { const l = label(d); return `<button type="button" class="day" data-d="${d}"><span>${l.wd}</span><b>${l.day}</b><span>${l.mon}</span></button>`; }).join('')
+    || '<p class="muted">No dates available right now.</p>';
+
+  let picked = null;
+  const pretty = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const ampm = (t) => { const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+  const total = () => {
+    $('#h-total').textContent = inr(f.rate * Number(form.hours.value || 1));
+    $('#h-when').textContent = picked ? `${pretty(form.date.value)}, ${ampm(picked.time)} · ${form.hours.value} hr` : '';
+  };
+  form.hours.addEventListener('change', total);
+
+  async function loadDay(d) {
+    $$('#days .day').forEach((b) => b.classList.toggle('on', b.dataset.d === d));
+    form.classList.add('hidden');
+    picked = null;
+    $('#slots').innerHTML = '<span class="muted small">Loading…</span>';
+    try {
+      const r = await api(`/api/friends/${f.id}/slots?date=${d}`);
+      form.date.value = d;
+      $('#slots').innerHTML = r.slots.length
+        ? r.slots.map((s) => `<button type="button" class="slot" data-t="${s.time}" data-max="${s.max_hours}">${ampm(s.time)}</button>`).join('')
+        : `<p class="muted small">${esc(f.first_name)} has no free times on this day. Try another day.</p>`;
+    } catch (err) { $('#slots').innerHTML = `<p class="muted small">${esc(err.message)}</p>`; }
+  }
+  $('#days').addEventListener('click', (e) => { const b = e.target.closest('.day'); if (b) loadDay(b.dataset.d); });
+  $('#slots').addEventListener('click', (e) => {
+    const b = e.target.closest('.slot');
+    if (!b) return;
+    $$('#slots .slot').forEach((x) => x.classList.toggle('on', x === b));
+    picked = { time: b.dataset.t, max: Number(b.dataset.max) };
+    form.start_time.value = picked.time;
+    const keep = Math.min(Number(form.hours.value) || 2, picked.max);
+    form.hours.innerHTML = Array.from({ length: picked.max }, (_, i) => i + 1).map((h) => `<option value="${h}" ${h === keep ? 'selected' : ''}>${h} hour${h > 1 ? 's' : ''}</option>`).join('');
+    form.classList.remove('hidden');
+    total();
+  });
+  if (days.length) loadDay(days[0]);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!me) { location.href = `/join?next=${encodeURIComponent(location.pathname)}`; return; }
+    if (!me.active) { toast(me.status === 'approved' ? 'Your joining fee is pending, so you can\'t book yet.' : 'You can book once your profile is verified. Hang tight! ⏳', true); return; }
+    const body = Object.fromEntries(new FormData(form));
+    body.agree = form.agree.checked;
+    body.friend_id = f.id;
+    body.hours = Number(body.hours);
+    try {
+      const r = await api('/api/hires', { method: 'POST', body });
+      location.href = `/me?requested=${r.id}#hires`;
+    } catch (err) {
+      if (err.field === 'start_time' || err.field === 'date') loadDay(form.date.value);
+      if (!showFieldError(form, err.field, err.message)) toast(err.message, true);
+    }
+  });
+}
 
 // ---- report dialog
 const rd = $('#report-dlg');
@@ -83,7 +136,7 @@ $('#r-name').textContent = f.first_name;
 $('#r-reason').innerHTML = cfg.reportReasons.map((r) => `<option>${esc(r)}</option>`).join('');
 $('#report-link').addEventListener('click', (e) => {
   e.preventDefault();
-  if (!cfg.me) { location.href = '/login'; return; }
+  if (!me) { location.href = '/login'; return; }
   rd.showModal();
 });
 $('#r-cancel').addEventListener('click', () => rd.close());

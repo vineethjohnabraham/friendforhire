@@ -139,7 +139,8 @@ async function currentUser(req) {
   return u;
 }
 
-const isAdmin = (req, u) => req.session.admin === true || Boolean(u && u.email_verified && ADMIN_EMAILS.includes(u.email));
+const isAdmin = (req, u) => !req.session.impersonator && (req.session.admin === true) ||
+  !req.session.impersonator && Boolean(u && u.email_verified && ADMIN_EMAILS.includes(u.email));
 const feeOk = (u) => u.fee_status === 'waived' || u.fee_status === 'paid';
 /** Approved, email confirmed and joining fee settled: may hire and be hired. */
 const active = (u) => u.status === 'approved' && Boolean(u.email_verified) && feeOk(u);
@@ -267,7 +268,7 @@ app.get('/api/config', wrap(async (req, res) => {
     genders: V.GENDERS,
     residency: V.RESIDENCY,
     reportReasons: V.REPORT_REASONS,
-    me: u ? { id: u.id, first_name: firstName(u.name), photo: photoUrl(u.photo), status: u.status, admin: isAdmin(req, u) }
+    me: u ? { id: u.id, first_name: firstName(u.name), photo: photoUrl(u.photo), status: u.status, admin: isAdmin(req, u), active: active(u), unread: await unreadCount(u.id), requests: Number((await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'pending'", u.id)).n), impersonating: req.session.impersonator ? u.name : '' }
       : req.session.admin ? { id: 0, first_name: 'Admin', photo: '', status: 'approved', admin: true } : null,
   });
 }));
@@ -411,7 +412,7 @@ app.post('/api/reset', limit('reset', 10, 60), wrap(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------- my profile
-app.get('/api/me', auth, (req, res) => res.json(ownProfile(req.user, req)));
+app.get('/api/me', auth, wrap(async (req, res) => res.json({ ...ownProfile(req.user, req), availability: await availabilityOf(req.user.id) })));
 
 app.put('/api/me', auth, wrap(async (req, res) => {
   const b = req.body || {};
@@ -512,6 +513,7 @@ app.post('/api/hires', limit('hire', 20, 60), auth, wrap(async (req, res) => {
     if (!(hours >= 1 && hours <= 6)) throw new V.Invalid('hours', 'Book between 1 and 6 hours');
     const date = V.hireDate(b.date);
     const start = V.hireTime(b.start_time, hours);
+    if (!(await slotFree(f, date, start, hours))) throw new V.Invalid('start_time', `${firstName(f.name)} isn't free for ${hours} hour${hours > 1 ? 's' : ''} from ${start} on that day. Pick another time.`);
     if (f.residency === 'visiting' && (date < f.visit_from || date > f.visit_to)) {
       throw new V.Invalid('date', `${firstName(f.name)} is in Bengaluru from ${prettyDate(f.visit_from)} to ${prettyDate(f.visit_to)}. Pick a date in that window.`);
     }
@@ -539,6 +541,17 @@ app.post('/api/hires', limit('hire', 20, 60), auth, wrap(async (req, res) => {
         }),
       });
     }
+    sendLater({
+      to: me.email,
+      subject: `Request sent to ${firstName(f.name)} ⏳`,
+      ...layout({
+        heading: `Your request is with ${firstName(f.name)}`,
+        intro: `${activity} · ${prettyDate(date)} at ${start} · ${hours} hr${hours > 1 ? 's' : ''}\nWhere: ${place}\nTotal: ₹${f.rate * hours} (pay after you meet)\n\nWe'll email you as soon as ${firstName(f.name)} accepts or declines. You can also follow it on My hangouts.`,
+        button: 'See my hangouts',
+        url: `${APP_URL}/me#hires`,
+        outro: 'Strictly platonic, public places only. Never pay anything in advance.',
+      }),
+    });
     res.json({ ok: true, id: r.insertId });
   } catch (e) {
     if (e instanceof V.Invalid) return res.status(400).json({ error: e.message, field: e.field });
@@ -656,7 +669,8 @@ app.get('/admin/selfie/:id', adminOnly, wrap(async (req, res) => {
   res.sendFile(path.join(privateDir, path.basename(u.selfie)));
 }));
 
-app.post('/api/admin/users/:id/:action', adminOnly, wrap(async (req, res) => {
+app.post('/api/admin/users/:id/:action', adminOnly, wrap(async (req, res, next) => {
+  if (req.params.action === 'login-as') return next(); // handled below
   const u = await one('SELECT * FROM users WHERE id = ?', Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: 'Not found' });
   const err = await adminAction(u, req.params.action, String(req.body?.note || '').trim().slice(0, 300));
@@ -672,6 +686,8 @@ async function deleteMember(u) {
   for (const h of hires) await run('DELETE FROM messages WHERE hire_id = ?', h.id);
   await run('DELETE FROM hires WHERE client_id = ? OR friend_id = ?', u.id, u.id);
   await run('DELETE FROM reports WHERE reporter_id = ? OR target_id = ?', u.id, u.id);
+  await run('DELETE FROM availability WHERE user_id = ?', u.id);
+  await run('DELETE FROM dms WHERE from_id = ? OR to_id = ?', u.id, u.id);
   await run('DELETE FROM tokens WHERE user_id = ?', u.id);
   await run('DELETE FROM sessions WHERE sess LIKE ?', `%"userId":${u.id},%`).catch(() => {});
   await run('DELETE FROM sessions WHERE sess LIKE ?', `%"userId":${u.id}}%`).catch(() => {});
@@ -728,6 +744,170 @@ app.get('/api/admin/reports', adminOnly, wrap(async (req, res) => {
 app.post('/api/admin/reports/:id/close', adminOnly, wrap(async (req, res) => {
   await run("UPDATE reports SET status = 'closed' WHERE id = ?", Number(req.params.id) || 0);
   res.json({ ok: true });
+}));
+
+// ---------------------------------------------------------------- availability & slots
+// Friends set weekly hours (like bookmyhour). Until they do, every day 10 am – 8 pm is open.
+const DEFAULT_HOURS = [10, 20];
+const istNow = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
+};
+const weekdayOf = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
+const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+async function availabilityOf(userId) {
+  const rows = await all('SELECT weekday, start_hour, end_hour FROM availability WHERE user_id = ? ORDER BY weekday, start_hour', userId);
+  return rows.length ? rows.map((r) => ({ weekday: Number(r.weekday), start: Number(r.start_hour), end: Number(r.end_hour) }))
+    : [0, 1, 2, 3, 4, 5, 6].map((w) => ({ weekday: w, start: DEFAULT_HOURS[0], end: DEFAULT_HOURS[1], default: true }));
+}
+
+/** Free one-hour start times for a friend on a date, each with how many hours in a row are free. */
+async function freeSlots(f, date) {
+  if (f.residency === 'visiting' && (date < f.visit_from || date > f.visit_to)) return [];
+  const now = istNow();
+  if (date < now.date) return [];
+  const ranges = (await availabilityOf(f.id)).filter((r) => r.weekday === weekdayOf(date));
+  const busy = (await all("SELECT start_time, hours FROM hires WHERE friend_id = ? AND date = ? AND status IN ('pending','accepted')", f.id, date))
+    .map((h) => { const [hh, mm] = h.start_time.split(':').map(Number); const st = hh * 60 + mm; return [st, st + Number(h.hours) * 60]; });
+  const isFree = (m) => !busy.some(([a, b]) => m < b && m + 60 > a);
+  const out = [];
+  for (const r of ranges) {
+    for (let h = Math.max(r.start, 8); h < Math.min(r.end, 22); h++) {
+      const m = h * 60;
+      if (date === now.date && m < now.minutes + 60) continue;
+      if (!isFree(m)) continue;
+      let run = 1;
+      while (h + run < Math.min(r.end, 22) && isFree(m + run * 60) && run < 6) run++;
+      out.push({ time: hhmm(m), max_hours: run });
+    }
+  }
+  return out;
+}
+
+async function slotFree(f, date, start, hours) {
+  const slot = (await freeSlots(f, date)).find((s) => s.time === start);
+  return Boolean(slot && slot.max_hours >= hours);
+}
+
+app.get('/api/friends/:id/slots', wrap(async (req, res) => {
+  if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: 'Join free to book', join: true });
+  const f = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND is_friend = 1", Number(req.params.id) || 0);
+  if (!f) return res.status(404).json({ error: 'Not available' });
+  const date = /^\d{4}-\d\d-\d\d$/.test(req.query.date || '') ? req.query.date : istNow().date;
+  res.json({ date, slots: await freeSlots(f, date) });
+}));
+
+app.put('/api/me/availability', auth, wrap(async (req, res) => {
+  const list = Array.isArray(req.body?.availability) ? req.body.availability : null;
+  if (!list || list.length > 21) return res.status(400).json({ error: 'Invalid availability' });
+  const clean = [];
+  for (const r of list) {
+    const w = Number(r.weekday); const st = Number(r.start); const en = Number(r.end);
+    if (![0, 1, 2, 3, 4, 5, 6].includes(w) || !(st >= 8 && st < 22) || !(en > st && en <= 22)) return res.status(400).json({ error: 'Hours must be between 8 am and 10 pm' });
+    clean.push([w, st, en]);
+  }
+  await run('DELETE FROM availability WHERE user_id = ?', req.user.id);
+  for (const [w, st, en] of clean) await run('INSERT INTO availability (user_id, weekday, start_hour, end_hour) VALUES (?, ?, ?, ?)', req.user.id, w, st, en);
+  if (!clean.length) await run('INSERT INTO availability (user_id, weekday, start_hour, end_hour) VALUES (?, 0, 8, 8)', req.user.id); // "not available" marker
+  res.json({ availability: await availabilityOf(req.user.id) });
+}));
+
+// ---------------------------------------------------------------- direct messages
+// Verified members can message each other. Every message is checked for non-platonic words,
+// the recipient gets an email (at most one per conversation every 15 minutes), and the
+// admins get a copy of every message by email.
+const unreadCount = async (uid) => Number((await one('SELECT COUNT(*) AS n FROM dms WHERE to_id = ? AND is_read = 0', uid)).n);
+const lastMailed = new Map();
+
+app.get('/api/conversations', auth, wrap(async (req, res) => {
+  const me = req.user.id;
+  const rows = await all(`SELECT other_id, MAX(id) AS last_id FROM (
+      SELECT id, CASE WHEN from_id = ? THEN to_id ELSE from_id END AS other_id FROM dms WHERE from_id = ? OR to_id = ?
+    ) t GROUP BY other_id ORDER BY last_id DESC LIMIT 100`, me, me, me);
+  const out = [];
+  for (const r of rows) {
+    const u = await one('SELECT * FROM users WHERE id = ?', r.other_id);
+    if (!u) continue;
+    const last = await one('SELECT from_id, body, created_at FROM dms WHERE id = ?', r.last_id);
+    const unread = await one('SELECT COUNT(*) AS n FROM dms WHERE from_id = ? AND to_id = ? AND is_read = 0', u.id, me);
+    out.push({ user: { id: u.id, name: firstName(u.name), photo: photoUrl(u.photo) }, last: { mine: last.from_id === me, body: last.body, at: Number(last.created_at) }, unread: Number(unread.n) });
+  }
+  res.json(out);
+}));
+
+app.get('/api/dm/:userId', auth, wrap(async (req, res) => {
+  const me = req.user.id;
+  const other = await one('SELECT * FROM users WHERE id = ?', Number(req.params.userId) || 0);
+  if (!other || other.status === 'banned') return res.status(404).json({ error: 'Member not found' });
+  const rows = await all('SELECT * FROM (SELECT * FROM dms WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ORDER BY id DESC LIMIT 300) t ORDER BY id', me, other.id, other.id, me);
+  await run('UPDATE dms SET is_read = 1 WHERE from_id = ? AND to_id = ? AND is_read = 0', other.id, me);
+  res.json({
+    user: { id: other.id, name: firstName(other.name), photo: photoUrl(other.photo), demo: Boolean(other.is_demo) },
+    can_send: active(req.user) && !other.is_demo && other.status === 'approved',
+    messages: rows.map((m) => ({ id: m.id, mine: m.from_id === me, body: m.body, at: Number(m.created_at) })),
+  });
+}));
+
+app.post('/api/dm/:userId', limit('dm', 60, 10), auth, wrap(async (req, res) => {
+  const me = req.user;
+  const other = await one('SELECT * FROM users WHERE id = ?', Number(req.params.userId) || 0);
+  if (!other || other.id === me.id || other.status === 'banned') return res.status(404).json({ error: 'Member not found' });
+  if (!active(me)) return res.status(403).json({ error: 'You can send messages once your profile is verified.' });
+  if (other.is_demo) return res.status(403).json({ error: "This is a sample profile, so it can't receive messages." });
+  if (other.status !== 'approved') return res.status(403).json({ error: "This member can't receive messages right now." });
+  let body;
+  try { body = V.text(req.body?.body, 'body', 1000, { required: true }); } catch (e) { return res.status(400).json({ error: e.message }); }
+  await run('INSERT INTO dms (from_id, to_id, body, created_at) VALUES (?, ?, ?, ?)', me.id, other.id, body, Date.now());
+
+  const key = `${me.id}>${other.id}`;
+  if (Date.now() - (lastMailed.get(key) || 0) > 15 * 60e3) {
+    lastMailed.set(key, Date.now());
+    sendLater({ to: other.email, subject: `💬 New message from ${firstName(me.name)}`, ...layout({
+      heading: `${firstName(me.name)} sent you a message`, intro: `“${body.slice(0, 300)}”`,
+      button: 'Reply', url: `${APP_URL}/messages?with=${me.id}`,
+      outro: 'Keep it friendly and platonic. Never share money in advance. Report anything that feels off.',
+    }) });
+  }
+  for (const to of NOTIFY_EMAILS) {
+    sendLater({ to, subject: `💬 ${me.name} → ${other.name}`, ...layout({
+      heading: 'New message on FriendForHire', intro: `From: ${me.name} (${me.email})\nTo: ${other.name} (${other.email})\n\n“${body}”`,
+      button: 'Open all messages', url: `${APP_URL}/admin#messages`,
+    }) });
+  }
+  res.json({ ok: true });
+}));
+
+// ---------------------------------------------------------------- admin: messages & log in as
+app.get('/api/admin/messages', adminOnly, wrap(async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 60);
+  const p = [];
+  let where = '';
+  if (q) { where = 'WHERE a.name LIKE ? OR a.email LIKE ? OR b.name LIKE ? OR b.email LIKE ? OR d.body LIKE ?'; p.push(...Array(5).fill(`%${q}%`)); }
+  const dms = await all(`SELECT d.id, d.body, d.created_at, d.is_read, a.id AS from_id, a.name AS from_name, a.email AS from_email, b.id AS to_id, b.name AS to_name, b.email AS to_email
+    FROM dms d JOIN users a ON a.id = d.from_id JOIN users b ON b.id = d.to_id ${where} ORDER BY d.id DESC LIMIT 300`, ...p);
+  const chats = await all(`SELECT m.id, m.body, m.created_at, a.id AS from_id, a.name AS from_name, h.id AS hire_id, h.client_id, h.friend_id
+    FROM messages m JOIN users a ON a.id = m.sender_id JOIN hires h ON h.id = m.hire_id ORDER BY m.id DESC LIMIT 100`);
+  res.json({ dms: dms.map((m) => ({ ...m, created_at: Number(m.created_at) })), hire_chats: chats.map((m) => ({ ...m, created_at: Number(m.created_at) })) });
+}));
+
+app.post('/api/admin/users/:id/login-as', adminOnly, wrap(async (req, res) => {
+  const u = await one('SELECT * FROM users WHERE id = ?', Number(req.params.id) || 0);
+  if (!u || u.is_demo) return res.status(404).json({ error: 'Member not found' });
+  req.session.impersonator = { admin: req.session.admin === true, userId: req.session.admin ? null : req.user?.id ?? null };
+  req.session.admin = false;
+  req.session.userId = u.id;
+  res.json({ ok: true, next: '/me' });
+}));
+
+app.post('/api/admin/back', wrap(async (req, res) => {
+  const imp = req.session.impersonator;
+  if (!imp) return res.status(400).json({ error: 'Not viewing as a member' });
+  delete req.session.impersonator;
+  req.session.admin = imp.admin;
+  req.session.userId = imp.userId;
+  res.json({ ok: true, next: '/admin' });
 }));
 
 // ---------------------------------------------------------------- review from email

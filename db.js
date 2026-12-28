@@ -112,6 +112,25 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at BIGINT NOT NULL,
   KEY idx_reports_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS availability (
+  user_id INT UNSIGNED NOT NULL,
+  weekday TINYINT NOT NULL,
+  start_hour TINYINT NOT NULL,
+  end_hour TINYINT NOT NULL,
+  KEY idx_availability_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS dms (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  from_id INT UNSIGNED NOT NULL,
+  to_id INT UNSIGNED NOT NULL,
+  body VARCHAR(1000) NOT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  KEY idx_dms_from (from_id),
+  KEY idx_dms_to (to_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `;
 
 const SQLITE_SCHEMA = `
@@ -176,6 +195,16 @@ CREATE TABLE IF NOT EXISTS reports (
   reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open',
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS availability (
+  user_id INTEGER NOT NULL, weekday INTEGER NOT NULL, start_hour INTEGER NOT NULL, end_hour INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_availability_user ON availability(user_id);
+CREATE TABLE IF NOT EXISTS dms (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL,
+  body TEXT NOT NULL, is_read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dms_from ON dms(from_id);
+CREATE INDEX IF NOT EXISTS idx_dms_to ON dms(to_id);
 `;
 
 let impl;
