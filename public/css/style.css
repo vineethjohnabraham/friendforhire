@@ -320,3 +320,6 @@ nav.top .links a.btn.ghost { border-width: 1.5px; }
 .thread .m.mine { align-self: flex-end; background: var(--pink); }
 .thread .m .at { display: block; font-size: 11px; opacity: .65; margin-top: 3px; text-align: right; }
 .thread .send { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid #22222f; }
+
+.ph .badge.unverified { color: #cfc8da; }
+.ok-t { color: var(--ok); }

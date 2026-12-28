@@ -43,8 +43,8 @@ export const GENDER_EMOJI = { boy: '🧑🏻', girl: '👩🏻', nonbinary: '�
 export const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 
 export function friendCard(f) {
-  const overlay = `${f.verified?.selfie ? '<span class="badge">✓ Verified</span>' : ''}${f.online ? '<span class="online">Online</span>' : ''}
-    <div class="shade"><div class="name">${esc(f.first_name)}, ${f.age} ${GENDER_EMOJI[f.gender] || ''}</div><div class="where">${whereLine(f)}</div></div>${f.demo ? '<span class="sample">Sample</span>' : ''}`;
+  const overlay = `${f.verified?.selfie ? '<span class="badge">✓ Verified</span>' : '<span class="badge unverified">Unverified</span>'}${f.online ? '<span class="online">Online</span>' : ''}
+    <div class="shade"><div class="name">${esc(f.first_name)}, ${f.age} ${GENDER_EMOJI[f.gender] || ''}</div><div class="where">${whereLine(f)}</div></div>`;
   const href = loggedIn ? `/friend/${f.id}` : `/join?next=${encodeURIComponent(`/friend/${f.id}`)}`;
   return `<a class="fcard" href="${href}"${loggedIn ? '' : ' title="Join free to see the full profile"'}>
     <div class="ph">${photoHtml(f, overlay)}</div>
