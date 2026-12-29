@@ -35,7 +35,7 @@ try {
   try { fs.appendFileSync(path.join(HERE, 'startup-error.log'), `[${new Date().toISOString()}] ${why}\n\n`); } catch { /* ignore */ }
   console.error(why);
   const down = express();
-  down.use((req, res) => res.status(503).send('<!doctype html><meta charset="utf-8"><title>FriendForHire</title><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h1 style="color:#ff2d95">We\'ll be right back 💖</h1><p>FriendForHire is getting ready. Please try again in a few minutes.</p></div>'));
+  down.use((req, res) => res.status(503).send('<!doctype html><meta charset="utf-8"><title>FriendForHire</title><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h1 style="color:#ff2d95">We\'ll be right back</h1><p>FriendForHire is getting ready. Please try again in a few minutes.</p></div>'));
   down.listen(Number(process.env.PORT) || 3000);
   await new Promise(() => {}); // keep the maintenance page running; fix .env and restart
 }
@@ -189,7 +189,7 @@ async function sendVerify(u, { wait = false } = {}) {
   const t = await makeToken(u.id, 'verify', 48);
   return (wait ? sendMail : sendLater)({
     to: u.email,
-    subject: 'Confirm your email for FriendForHire 💖',
+    subject: 'Confirm your email for FriendForHire',
     ...layout({
       heading: `Hey ${firstName(u.name)}, you're almost in!`,
       intro: 'Tap below to confirm your email. After that our team checks your selfie against your profile photo and socials, usually within 24 hours.',
@@ -607,7 +607,7 @@ app.post('/api/hires/:id/:action', auth, wrap(async (req, res, next) => {
 
   const other = await one('SELECT * FROM users WHERE id = ?', role === 'client' ? h.friend_id : h.client_id);
   if (other && !other.is_demo) {
-    const words = { accepted: 'accepted your hire request 🎉', declined: "can't make it this time", cancelled: 'cancelled the meetup', completed: 'marked your meetup as done 💖' }[t.to];
+    const words = { accepted: 'accepted your hire request 🎉', declined: "can't make it this time", cancelled: 'cancelled the meetup', completed: 'marked your meetup as done' }[t.to];
     sendLater({
       to: other.email,
       subject: `${firstName(me.name)} ${words}`,
@@ -733,7 +733,7 @@ async function deleteMember(u) {
 async function adminAction(u, a, note) {
   if (a === 'approve') {
     await run("UPDATE users SET status = 'approved', status_note = '' WHERE id = ?", u.id);
-    sendLater({ to: u.email, subject: "You're verified! Welcome to FriendForHire 💖", ...layout({
+    sendLater({ to: u.email, subject: "You're verified! Welcome to FriendForHire", ...layout({
       heading: `You're in, ${firstName(u.name)}! ✅`,
       intro: `Your selfie matched your profile and you now have the verified badge.${u.is_friend ? ' Your profile is live, so people can hire you as a friend.' : ''}${feeOk(u) ? '' : `\n\nOne last step: your joining fee of ₹${FEE} is due before you can hire or be hired.`}`,
       button: 'Open my profile', url: `${APP_URL}/me`,
@@ -1001,7 +1001,7 @@ ${row('Tagline', esc(u.tagline))}</table>`;
 function reviewPage(res, body, status = 200) {
   res.status(status).set('Cache-Control', 'private, no-store').set('X-Robots-Tag', 'noindex').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review member · FriendForHire</title>
 <link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap" style="max-width:860px;padding:30px 0">
-<a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
+<a class="logo" href="/"><img class="logo-mark" src="/img/favicon.svg" alt=""> friend<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
 }
 
 app.get('/review/:id/selfie', wrap(async (req, res) => {

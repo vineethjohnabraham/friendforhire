@@ -72,10 +72,10 @@ export async function chrome() {
     : '<a href="/browse" class="hide-m">Browse</a><a href="/rules" class="hide-m">Safety</a><a class="btn small ghost" href="/login">Log in</a><a class="btn small" href="/join">Join free</a>';
   const imp = me?.impersonating ? `<div class="imp-bar">${icon('eye')} You're viewing the site as <b>${esc(me.impersonating)}</b>. Anything you do happens as them. <button class="btn small" id="imp-back" type="button">Back to admin</button></div>` : '';
   document.body.insertAdjacentHTML('afterbegin', `${imp}${offer}<nav class="top"><div class="wrap">
-    <a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a>
+    <a class="logo" href="/"><img class="logo-mark" src="/img/favicon.svg" alt=""> friend<span>for</span>hire<small>.in</small></a>
     <div class="links">${right}</div></div></nav>`);
   document.body.insertAdjacentHTML('beforeend', `<footer><div class="wrap">
-    <div><a class="logo" href="/">friend<span>for</span>hire<small>.in</small></a><p>Rent a bestie in Bengaluru. Strictly platonic.<br>Questions? <a href="mailto:hello@friendforhire.in">hello@friendforhire.in</a></p></div>
+    <div><a class="logo" href="/"><img class="logo-mark" src="/img/favicon.svg" alt=""> friend<span>for</span>hire<small>.in</small></a><p>Rent a bestie in Bengaluru. Strictly platonic.<br>Questions? <a href="mailto:hello@friendforhire.in">hello@friendforhire.in</a></p></div>
     <div><a href="/browse">Browse friends</a><a href="/join">Become a friend</a><a href="/rules">Rules & safety</a><a href="/rules#terms">Terms</a><a href="/rules#privacy">Privacy</a>
     <p class="small">© ${new Date().getFullYear()} FriendForHire.in · 18+ only</p></div></div></footer>`);
   $('#imp-back')?.addEventListener('click', async () => { const r = await api('/api/admin/back', { method: 'POST', body: {} }); location.href = r.next; });

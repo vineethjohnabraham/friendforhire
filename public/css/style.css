@@ -432,3 +432,8 @@ img, video, svg { max-width: 100%; }
 .acts-intro { max-width: 760px; margin: -6px 0 26px; font-size: 1.02rem; line-height: 1.6; }
 .act-card { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
 .act-blurb { margin: 8px 0 0; font-size: .88rem; line-height: 1.5; color: var(--muted, #a1a1aa); }
+
+/* Logo mark: two friends, arm around the shoulder */
+.logo { display: inline-flex; align-items: center; gap: 0; }
+.logo .logo-mark { width: 30px; height: 30px; border-radius: 9px; margin-right: 8px; flex: none; box-shadow: 0 0 18px rgba(255,45,149,.35); }
+@media (max-width: 720px) { .logo .logo-mark { width: 26px; height: 26px; margin-right: 6px; } }

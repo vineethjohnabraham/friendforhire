@@ -31,8 +31,8 @@ function renderStatus() {
 const fmtDate = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 function statusText(h) {
   const n = esc(h.other.name);
-  if (h.role === 'client') return { pending: `⏳ Waiting for ${n} to accept`, accepted: `✅ ${n} accepted. See you there!`, declined: `${n} can't make it`, cancelled: 'Cancelled', completed: 'Done 💖' }[h.status];
-  return { pending: '🔔 Action needed: accept or decline', accepted: '✅ You accepted', declined: 'You declined', cancelled: 'Cancelled', completed: 'Done 💖' }[h.status];
+  if (h.role === 'client') return { pending: `⏳ Waiting for ${n} to accept`, accepted: `✅ ${n} accepted. See you there!`, declined: `${n} can't make it`, cancelled: 'Cancelled', completed: 'Done' }[h.status];
+  return { pending: '🔔 Action needed: accept or decline', accepted: '✅ You accepted', declined: 'You declined', cancelled: 'Cancelled', completed: 'Done' }[h.status];
 }
 let hires = [];
 const openChats = new Set();

@@ -55,7 +55,7 @@ export function layout({ heading, intro, button, url, outro = '', extra = '' }) 
   const html = `<!doctype html><html><body style="margin:0;background:#0a0a0f;font-family:Helvetica,Arial,sans-serif;color:#fff">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#14141c;border:1px solid #ff2d95;border-radius:24px;overflow:hidden">
-<tr><td style="padding:22px 28px 0;font:800 22px Helvetica,Arial,sans-serif;letter-spacing:-0.5px">friend<span style="color:#ff2d95">for</span>hire<span style="color:#ff7ac0;font-size:14px">.in</span> 💖</td></tr>
+<tr><td style="padding:22px 28px 0;font:800 22px Helvetica,Arial,sans-serif;letter-spacing:-0.5px">friend<span style="color:#ff2d95">for</span>hire<span style="color:#ff7ac0;font-size:14px">.in</span></td></tr>
 <tr><td style="padding:20px 28px 8px">
 <h1 style="margin:0 0 12px;font:800 28px/1.15 Helvetica,Arial,sans-serif;color:#fff">${esc(heading)}</h1>
 <p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#d6d6e0">${esc(intro).replace(/\n/g, '<br>')}</p>
