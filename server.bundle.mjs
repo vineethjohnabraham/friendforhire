@@ -62904,10 +62904,14 @@ app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use((0, import_compression.default)());
 var CANON = new URL(APP_URL);
+function arrivedOnHttp(req) {
+  const h = (k) => String(req.headers[k] || "").split(",")[0].trim().toLowerCase();
+  return h("x-forwarded-proto") === "http" || h("x-forwarded-scheme") === "http" || h("x-scheme") === "http" || h("x-forwarded-ssl") === "off" || h("front-end-https") === "off" || h("x-forwarded-port") === "80";
+}
 app.use((req, res, next) => {
   if (!PROD || CANON.protocol !== "https:") return next();
   const host = String(req.headers.host || "").toLowerCase();
-  const plainHttp = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "http";
+  const plainHttp = arrivedOnHttp(req);
   const otherAddress = host !== CANON.host && host.includes(CANON.hostname);
   if ((plainHttp || otherAddress) && (req.method === "GET" || req.method === "HEAD")) return res.redirect(301, `${CANON.origin}${req.originalUrl}`);
   next();
@@ -62959,7 +62963,11 @@ var RELEASE = (() => {
   }
   return h.digest("hex").slice(0, 12);
 })();
-app.get("/api/version", (req, res) => res.set("Cache-Control", "no-store").json({ release: RELEASE }));
+app.get("/api/version", (req, res) => {
+  const pick = ["x-forwarded-proto", "x-forwarded-scheme", "x-scheme", "x-forwarded-ssl", "front-end-https", "x-forwarded-port", "x-forwarded-host"];
+  const scheme = Object.fromEntries(pick.filter((k) => req.headers[k]).map((k) => [k, String(req.headers[k]).slice(0, 40)]));
+  res.set("Cache-Control", "no-store").json({ release: RELEASE, scheme: { ...scheme, protocol: req.protocol, http: arrivedOnHttp(req) } });
+});
 app.use((req, res, next) => {
   const page = req.method === "GET" && !req.path.startsWith("/api/") && !req.path.startsWith("/uploads/") && (!path5.extname(req.path) || req.path.endsWith(".html"));
   if (page && !new RegExp(`(?:^|;\\s*)ffh_release=${RELEASE}(?:;|$)`).test(req.headers.cookie || "")) {
@@ -63910,7 +63918,7 @@ ${row("Tagline", esc(u.tagline))}</table>`;
 }
 function reviewPage(res, body, status = 200) {
   res.status(status).set("Cache-Control", "private, no-store").set("X-Robots-Tag", "noindex").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review member \xB7 FriendForHire</title>
-<link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap" style="max-width:860px;padding:30px 0">
+<script src="/js/https.js"></script><link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap" style="max-width:860px;padding:30px 0">
 <a class="logo" href="/"><img class="logo-mark" src="/img/favicon.svg" alt=""> friend<span>for</span>hire<small>.in</small></a>${body}</main></body></html>`);
 }
 app.get("/review/:id/selfie", wrap(async (req, res) => {
