@@ -62906,6 +62906,7 @@ app.use((0, import_compression.default)());
 var CANON = new URL(APP_URL);
 function arrivedOnHttp(req) {
   const h = (k) => String(req.headers[k] || "").split(",")[0].trim().toLowerCase();
+  if (PROD && !h("x-forwarded-proto")) return true;
   return h("x-forwarded-proto") === "http" || h("x-forwarded-scheme") === "http" || h("x-scheme") === "http" || h("x-forwarded-ssl") === "off" || h("front-end-https") === "off" || h("x-forwarded-port") === "80";
 }
 app.use((req, res, next) => {

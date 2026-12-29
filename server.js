@@ -53,6 +53,9 @@ const CANON = new URL(APP_URL);
 /** True when the visitor used plain http. Hosting set-ups mark this in different ways. */
 function arrivedOnHttp(req) {
   const h = (k) => String(req.headers[k] || '').split(',')[0].trim().toLowerCase();
+  // Our host (Apache + Passenger) adds "x-forwarded-proto: https" to secure visits and nothing
+  // to plain http ones, so in production a missing marker means http.
+  if (PROD && !h('x-forwarded-proto')) return true;
   return h('x-forwarded-proto') === 'http' || h('x-forwarded-scheme') === 'http' || h('x-scheme') === 'http' ||
     h('x-forwarded-ssl') === 'off' || h('front-end-https') === 'off' || h('x-forwarded-port') === '80';
 }
