@@ -41935,7 +41935,7 @@ var require_ssl_profiles = __commonJS({
 var require_connection_config = __commonJS({
   "node_modules/mysql2/lib/connection_config.js"(exports, module) {
     "use strict";
-    var { URL } = __require("url");
+    var { URL: URL2 } = __require("url");
     var ClientConstants = require_client();
     var Charsets = require_charsets();
     var CharsetToEncoding = require_charset_encodings();
@@ -42321,7 +42321,7 @@ var require_connection_config = __commonJS({
         return SSLProfiles[name2];
       }
       static parseUrl(url) {
-        const parsedUrl = new URL(url);
+        const parsedUrl = new URL2(url);
         const { hostname } = parsedUrl;
         const options = {
           host: decodeURIComponent(
@@ -62903,15 +62903,24 @@ var app = (0, import_express.default)();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use((0, import_compression.default)());
+var CANON = new URL(APP_URL);
+app.use((req, res, next) => {
+  if (!PROD || CANON.protocol !== "https:") return next();
+  const host = String(req.headers.host || "").toLowerCase();
+  const plainHttp = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "http";
+  const otherAddress = host !== CANON.host && host.includes(CANON.hostname);
+  if ((plainHttp || otherAddress) && (req.method === "GET" || req.method === "HEAD")) return res.redirect(301, `${CANON.origin}${req.originalUrl}`);
+  next();
+});
 app.use((req, res, next) => {
   res.set({
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob: https://randomuser.me; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   });
-  if (PROD) res.set("Strict-Transport-Security", "max-age=31536000");
+  if (PROD) res.set("Strict-Transport-Security", "max-age=63072000");
   next();
 });
 app.use((0, import_express_session2.default)({
@@ -63058,7 +63067,8 @@ function browseStatus(u) {
 function publicProfile(u) {
   return {
     id: u.id,
-    name: u.name,
+    name: firstName(u.name),
+    // surnames are never shown to other members or visitors
     first_name: firstName(u.name),
     gender: u.gender,
     age: age(u.dob),
@@ -63085,6 +63095,7 @@ function publicProfile(u) {
 function ownProfile(u, req) {
   return {
     ...publicProfile(u),
+    name: u.name,
     photo: photoUrl(u.photo),
     show_photo: Boolean(Number(u.show_photo ?? 0)),
     email: u.email,
@@ -63219,6 +63230,7 @@ app.get("/auth/verify", wrap(async (req, res) => {
   const id = await useToken(req.query.t, "verify");
   if (!id) return res.redirect("/login?verify=expired");
   await run("UPDATE users SET email_verified = 1 WHERE id = ?", id);
+  await new Promise((ok, fail) => req.session.regenerate((e) => e ? fail(e) : ok()));
   req.session.userId = id;
   res.redirect("/me?verified=1");
 }));
@@ -63226,6 +63238,7 @@ app.post("/api/resend-verify", limit("resend", 3, 60), auth, wrap(async (req, re
   if (!req.user.email_verified) await sendVerify(req.user);
   res.json({ ok: true });
 }));
+var superFails = [];
 var DUMMY_HASH = bcryptjs_default.hashSync("not-a-real-password-x1!", 10);
 app.post("/api/login", limit("login", 10, 15), wrap(async (req, res) => {
   const email2 = String(req.body?.email || "").trim().toLowerCase();
@@ -63234,9 +63247,15 @@ app.post("/api/login", limit("login", 10, 15), wrap(async (req, res) => {
   const sid = (process.env.SUPERADMIN_ID || "").toLowerCase();
   const spw = process.env.SUPERADMIN_PASSWORD || "";
   if (sid && spw && email2 === sid) {
+    const now = Date.now();
+    superFails = superFails.filter((t) => t > now - 36e5);
+    if (superFails.length >= 20) return res.status(429).json({ error: "Too many tries. Take a breather and try again in a bit." });
     const a = crypto4.createHash("sha256").update(password2).digest();
     const b = crypto4.createHash("sha256").update(spw).digest();
-    if (!crypto4.timingSafeEqual(a, b)) return res.status(401).json({ error: "Wrong email or password" });
+    if (!crypto4.timingSafeEqual(a, b)) {
+      superFails.push(now);
+      return res.status(401).json({ error: "Wrong email or password" });
+    }
     await regen();
     req.session.admin = true;
     return res.json({ ok: true, next: "/admin" });
@@ -63559,6 +63578,7 @@ app.get("/api/admin/users", adminOnly, wrap(async (req, res) => {
   const rows = await all(`SELECT * FROM users WHERE ${where} ORDER BY ${samples ? "id ASC" : `created_at ${status === "pending" ? "ASC" : "DESC"}`} LIMIT 100`, ...p);
   res.json(rows.map((u) => ({
     ...publicProfile(u),
+    name: u.name,
     photo: photoUrl(u.photo),
     show_photo: Boolean(Number(u.show_photo ?? 0)),
     email: u.email,
@@ -63986,6 +64006,8 @@ app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
 app.use((req, res) => res.status(404).sendFile(path5.join(PUBLIC, "404.html")));
 app.use((err, req, res, next) => {
   if (err.type === "entity.too.large") return res.status(413).json({ error: "That upload is too large" });
+  const st = Number(err.status || err.statusCode);
+  if (st >= 400 && st < 500) return res.headersSent ? next(err) : res.status(st).json({ error: st === 404 ? "Not found" : "Bad request" });
   console.error(err);
   if (res.headersSent) return next(err);
   res.status(500).json({ error: "Something went wrong on our side. Try again." });

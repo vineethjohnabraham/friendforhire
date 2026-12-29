@@ -46,15 +46,28 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(compression());
 
+// Everyone ends up on https://<APP_URL host>. Visitors who type http:// or reach the
+// site through another address of the same hosting account (www., hosting sub-domains)
+// are sent to the real one, so the browser never shows "Not secure".
+const CANON = new URL(APP_URL);
+app.use((req, res, next) => {
+  if (!PROD || CANON.protocol !== 'https:') return next();
+  const host = String(req.headers.host || '').toLowerCase();
+  const plainHttp = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'http';
+  const otherAddress = host !== CANON.host && host.includes(CANON.hostname);
+  if ((plainHttp || otherAddress) && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(301, `${CANON.origin}${req.originalUrl}`);
+  next();
+});
+
 app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://randomuser.me; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   });
-  if (PROD) res.set('Strict-Transport-Security', 'max-age=31536000');
+  if (PROD) res.set('Strict-Transport-Security', 'max-age=63072000');
   next();
 });
 
@@ -221,7 +234,7 @@ function browseStatus(u) {
 function publicProfile(u) {
   return {
     id: u.id,
-    name: u.name,
+    name: firstName(u.name), // surnames are never shown to other members or visitors
     first_name: firstName(u.name),
     gender: u.gender,
     age: V.age(u.dob),
@@ -249,6 +262,7 @@ function publicProfile(u) {
 function ownProfile(u, req) {
   return {
     ...publicProfile(u),
+    name: u.name,
     photo: photoUrl(u.photo),
     show_photo: Boolean(Number(u.show_photo ?? 0)),
     email: u.email,
@@ -370,6 +384,7 @@ app.get('/auth/verify', wrap(async (req, res) => {
   const id = await useToken(req.query.t, 'verify');
   if (!id) return res.redirect('/login?verify=expired');
   await run('UPDATE users SET email_verified = 1 WHERE id = ?', id);
+  await new Promise((ok, fail) => req.session.regenerate((e) => (e ? fail(e) : ok())));
   req.session.userId = id;
   res.redirect('/me?verified=1');
 }));
@@ -380,6 +395,7 @@ app.post('/api/resend-verify', limit('resend', 3, 60), auth, wrap(async (req, re
 }));
 
 // ---------------------------------------------------------------- log in
+let superFails = [];
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-x1!', 10);
 
 app.post('/api/login', limit('login', 10, 15), wrap(async (req, res) => {
@@ -390,9 +406,13 @@ app.post('/api/login', limit('login', 10, 15), wrap(async (req, res) => {
   const sid = (process.env.SUPERADMIN_ID || '').toLowerCase();
   const spw = process.env.SUPERADMIN_PASSWORD || '';
   if (sid && spw && email === sid) {
+    // Guessing from many IPs at once: after 20 wrong tries in an hour the superadmin login pauses.
+    const now = Date.now();
+    superFails = superFails.filter((t) => t > now - 3600e3);
+    if (superFails.length >= 20) return res.status(429).json({ error: 'Too many tries. Take a breather and try again in a bit.' });
     const a = crypto.createHash('sha256').update(password).digest();
     const b = crypto.createHash('sha256').update(spw).digest();
-    if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Wrong email or password' });
+    if (!crypto.timingSafeEqual(a, b)) { superFails.push(now); return res.status(401).json({ error: 'Wrong email or password' }); }
     await regen();
     req.session.admin = true;
     return res.json({ ok: true, next: '/admin' });
@@ -683,7 +703,7 @@ app.get('/api/admin/users', adminOnly, wrap(async (req, res) => {
   if (q) { where += ' AND (name LIKE ? OR email LIKE ? OR phone LIKE ?)'; p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
   const rows = await all(`SELECT * FROM users WHERE ${where} ORDER BY ${samples ? 'id ASC' : `created_at ${status === 'pending' ? 'ASC' : 'DESC'}`} LIMIT 100`, ...p);
   res.json(rows.map((u) => ({
-    ...publicProfile(u), photo: photoUrl(u.photo), show_photo: Boolean(Number(u.show_photo ?? 0)), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
+    ...publicProfile(u), name: u.name, photo: photoUrl(u.photo), show_photo: Boolean(Number(u.show_photo ?? 0)), email: u.email, phone: u.phone, dob: V.ddmmyyyy(u.dob), linkedin: u.linkedin, instagram: u.instagram,
     selfie_challenge: u.selfie_challenge, email_verified: Boolean(u.email_verified), status: u.status, status_note: u.status_note,
     fee_status: u.fee_status, is_friend: Boolean(u.is_friend), created_at: Number(u.created_at), demo: Boolean(u.is_demo), browse: browseStatus(u),
   })));
@@ -1108,6 +1128,8 @@ app.use((req, res) => res.status(404).sendFile(path.join(PUBLIC, '404.html')));
 
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'That upload is too large' });
+  const st = Number(err.status || err.statusCode);
+  if (st >= 400 && st < 500) return res.headersSent ? next(err) : res.status(st).json({ error: st === 404 ? 'Not found' : 'Bad request' });
   console.error(err);
   if (res.headersSent) return next(err);
   res.status(500).json({ error: 'Something went wrong on our side. Try again.' });
