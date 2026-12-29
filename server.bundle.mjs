@@ -61956,6 +61956,16 @@ CREATE TABLE IF NOT EXISTS dms (
   KEY idx_dms_from (from_id),
   KEY idx_dms_to (to_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS page_views (
+  day CHAR(10) NOT NULL,
+  page VARCHAR(20) NOT NULL,
+  visitor CHAR(32) NOT NULL,
+  views INT UNSIGNED NOT NULL DEFAULT 1,
+  first_at BIGINT NOT NULL,
+  PRIMARY KEY (day, page, visitor),
+  KEY idx_pv_page_day (page, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `;
 var SQLITE_SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -62037,6 +62047,11 @@ CREATE TABLE IF NOT EXISTS dms (
 );
 CREATE INDEX IF NOT EXISTS idx_dms_from ON dms(from_id);
 CREATE INDEX IF NOT EXISTS idx_dms_to ON dms(to_id);
+CREATE TABLE IF NOT EXISTS page_views (
+  day TEXT NOT NULL, page TEXT NOT NULL, visitor TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 1, first_at INTEGER NOT NULL,
+  PRIMARY KEY (day, page, visitor)
+);
+CREATE INDEX IF NOT EXISTS idx_pv_page_day ON page_views(page, day);
 `;
 var impl;
 async function mysqlImpl() {
@@ -62977,6 +62992,20 @@ app.use((req, res, next) => {
   }
   next();
 });
+var VIEW_PAGES = { "/": "home", "/index.html": "home", "/browse": "browse", "/browse.html": "browse", "/join": "join", "/join.html": "join" };
+var BOT_UA = /bot|crawl|spider|slurp|preview|fetch|monitor|curl|wget|python|java\/|httpclient|okhttp|axios|go-http|headless|lighthouse|pingdom|uptime|facebookexternalhit|whatsapp|telegram|discord|skype|slack|scan|check/i;
+var VIEW_SALT = `views:${sessionSecret()}`;
+var VIEW_UPSERT = dialect === "mysql" ? "INSERT INTO page_views (day, page, visitor, views, first_at) VALUES (?, ?, ?, 1, ?) ON DUPLICATE KEY UPDATE views = views + 1" : "INSERT INTO page_views (day, page, visitor, views, first_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT(day, page, visitor) DO UPDATE SET views = views + 1";
+app.use((req, res, next) => {
+  const page = req.method === "GET" && VIEW_PAGES[req.path];
+  const ua = String(req.headers["user-agent"] || "");
+  const prefetch = /prefetch|prerender/i.test(`${req.headers["sec-purpose"] || ""} ${req.headers.purpose || ""}`);
+  if (page && ua && !BOT_UA.test(ua) && !prefetch && !req.session?.admin && !req.session?.impersonator) {
+    const visitor = crypto4.createHash("sha256").update(`${VIEW_SALT}|${req.ip}|${ua}`).digest("hex").slice(0, 32);
+    run(VIEW_UPSERT, todayIST(), page, visitor, Date.now()).catch((e) => console.error("view count:", e.message));
+  }
+  next();
+});
 app.use(import_express.default.static(PUBLIC, { extensions: ["html"], maxAge: 0, setHeaders: (res) => res.set("Cache-Control", "no-cache") }));
 var wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 var hits = /* @__PURE__ */ new Map();
@@ -63708,6 +63737,26 @@ app.get("/api/admin/reports", adminOnly, wrap(async (req, res) => {
     FROM reports r JOIN users a ON a.id = r.reporter_id JOIN users t ON t.id = r.target_id
     WHERE r.status = 'open' ORDER BY r.id DESC LIMIT 100`);
   res.json(rows.map((r) => ({ ...r, created_at: Number(r.created_at) })));
+}));
+app.get("/api/admin/views", adminOnly, wrap(async (req, res) => {
+  const today = todayIST();
+  const back = (n) => new Date((/* @__PURE__ */ new Date(`${today}T00:00:00Z`)).getTime() - n * 864e5).toISOString().slice(0, 10);
+  const span = async (page, from, to = today) => {
+    const r = await one("SELECT COUNT(DISTINCT visitor) AS visitors, COALESCE(SUM(views), 0) AS views FROM page_views WHERE page = ? AND day >= ? AND day <= ?", page, from, to);
+    return { visitors: Number(r.visitors), views: Number(r.views) };
+  };
+  const first = await one("SELECT MIN(day) AS d FROM page_views");
+  const out = { since: first?.d || null, pages: {} };
+  for (const page of ["home", "browse", "join"]) {
+    out.pages[page] = { today: await span(page, today), yesterday: await span(page, back(1), back(1)), d7: await span(page, back(6)), d30: await span(page, back(29)), all: await span(page, "0000-00-00") };
+  }
+  const rows = await all("SELECT day, page, COUNT(*) AS visitors FROM page_views WHERE day >= ? GROUP BY day, page", back(13));
+  out.daily = Array.from({ length: 14 }, (_, i) => {
+    const day = back(13 - i);
+    const get = (p) => Number(rows.find((r) => r.day === day && r.page === p)?.visitors || 0);
+    return { day, home: get("home"), browse: get("browse"), join: get("join") };
+  });
+  res.set("Cache-Control", "no-store").json(out);
 }));
 app.post("/api/admin/reports/:id/close", adminOnly, wrap(async (req, res) => {
   await run("UPDATE reports SET status = 'closed' WHERE id = ?", Number(req.params.id) || 0);

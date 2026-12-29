@@ -17,6 +17,24 @@ async function stats() {
     + box((s.hires.accepted || 0) + (s.hires.completed || 0), 'Hangouts booked') + box(s.open_reports, 'Open reports');
 }
 
+// Unique visitors (each person counted once per period) and total page views.
+async function views() {
+  const v = await api('/api/admin/views');
+  const n = (x) => Number(x || 0).toLocaleString('en-IN');
+  const h = v.pages.home;
+  const cell = (label, s) => `<div class="views-cell"><div class="views-n">${n(s.visitors)}</div><div>${label}</div><div class="small muted">${n(s.views)} views</div></div>`;
+  $('#views-home').innerHTML = cell('Today', h.today) + cell('Yesterday', h.yesterday) + cell('Last 7 days', h.d7) + cell('Last 30 days', h.d30) + cell('All time', h.all);
+  $('#views-since').textContent = v.since ? `Unique visitors, India time · counting since ${new Date(`${v.since}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · bots and admins not counted` : 'Counting starts with the next visit · bots and admins not counted';
+  const max = Math.max(1, ...v.daily.map((d) => d.home));
+  $('#views-chart').innerHTML = v.daily.map((d) => {
+    const label = new Date(`${d.day}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    return `<div class="views-bar" title="${label}: ${d.home} unique visitors"><span class="views-bar-n">${d.home || ''}</span><i style="height:${Math.round((d.home / max) * 100)}%"></i><span class="views-bar-d">${label.split(' ')[0]}</span></div>`;
+  }).join('');
+  const b = v.pages.browse; const jn = v.pages.join;
+  $('#views-funnel').textContent = `Last 30 days: ${n(h.d30.visitors)} saw the home page · ${n(b.d30.visitors)} opened Browse · ${n(jn.d30.visitors)} opened Join`;
+}
+views().catch(() => { $('#views-card').classList.add('hidden'); });
+
 const ago = (t) => { const h = Math.round((Date.now() - t) / 3600e3); return h < 1 ? 'just now' : h < 48 ? `${h}h ago` : `${Math.round(h / 24)}d ago`; };
 
 async function load() {

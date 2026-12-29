@@ -437,3 +437,13 @@ img, video, svg { max-width: 100%; }
 .logo { display: inline-flex; align-items: center; gap: 0; }
 .logo .logo-mark { width: 30px; height: 30px; border-radius: 9px; margin-right: 8px; flex: none; box-shadow: 0 0 18px rgba(255,45,149,.35); }
 @media (max-width: 720px) { .logo .logo-mark { width: 26px; height: 26px; margin-right: 6px; } }
+
+/* Admin: home page visitors */
+.views-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 14px 0 6px; }
+.views-cell { background: rgba(255,255,255,.03); border: 1px solid var(--line, #2a2433); border-radius: 14px; padding: 12px; min-width: 0; }
+.views-n { font: 900 26px var(--display); color: var(--pink); line-height: 1.1; }
+.views-chart { display: flex; align-items: flex-end; gap: 6px; height: 130px; margin-top: 14px; }
+.views-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+.views-bar i { display: block; width: 100%; max-width: 30px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--pink); }
+.views-bar-n, .views-bar-d { font-size: 11px; color: var(--muted); line-height: 1; }
+@media (max-width: 720px) { .views-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .views-bar-d { font-size: 9px; } }

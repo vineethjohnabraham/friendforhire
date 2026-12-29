@@ -142,6 +142,16 @@ CREATE TABLE IF NOT EXISTS dms (
   KEY idx_dms_from (from_id),
   KEY idx_dms_to (to_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS page_views (
+  day CHAR(10) NOT NULL,
+  page VARCHAR(20) NOT NULL,
+  visitor CHAR(32) NOT NULL,
+  views INT UNSIGNED NOT NULL DEFAULT 1,
+  first_at BIGINT NOT NULL,
+  PRIMARY KEY (day, page, visitor),
+  KEY idx_pv_page_day (page, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `;
 
 const SQLITE_SCHEMA = `
@@ -224,6 +234,11 @@ CREATE TABLE IF NOT EXISTS dms (
 );
 CREATE INDEX IF NOT EXISTS idx_dms_from ON dms(from_id);
 CREATE INDEX IF NOT EXISTS idx_dms_to ON dms(to_id);
+CREATE TABLE IF NOT EXISTS page_views (
+  day TEXT NOT NULL, page TEXT NOT NULL, visitor TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 1, first_at INTEGER NOT NULL,
+  PRIMARY KEY (day, page, visitor)
+);
+CREATE INDEX IF NOT EXISTS idx_pv_page_day ON page_views(page, day);
 `;
 
 let impl;
