@@ -2,7 +2,8 @@ import { $, api, chrome, toast, photoHtml, esc } from './app.js';
 
 const cfg = await chrome();
 if (!cfg.me?.id) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; throw new Error('login'); }
-let current = Number(new URLSearchParams(location.search).get('with')) || 0;
+const withParam = new URLSearchParams(location.search).get('with');
+let current = withParam === null || withParam === '' ? null : Number(withParam); // 0 = FriendForHire Team
 
 const ago = (t) => {
   const m = Math.round((Date.now() - t) / 60000);
@@ -23,14 +24,14 @@ async function loadConvos() {
 
 let lastCount = -1;
 async function loadThread(scroll = false) {
-  if (!current) return;
+  if (current === null || Number.isNaN(current)) return;
   let t;
   try { t = await api(`/api/dm/${current}`); } catch (err) { $('#thread').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
   const box = $('#thread');
   const fresh = !box.querySelector('.msgs');
   if (fresh) {
     box.innerHTML = `<div class="thread-head"><div class="pic ph">${photoHtml(t.user)}</div><b>${esc(t.user.name)}</b>
-        <a class="small" href="/friend/${t.user.id}">View profile</a></div>
+        ${t.user.team ? '<span class="small muted">Official messages from our team</span>' : `<a class="small" href="/friend/${t.user.id}">View profile</a>`}</div>
       <div class="msgs"></div>
       ${t.can_send ? `<form class="send"><input name="body" maxlength="1000" autocomplete="off" placeholder="Write a message…"><button class="btn small">Send</button></form>`
         : `<p class="small muted" style="margin:10px 0 0">${t.user.demo ? "This is a sample profile, so it can't receive messages." : cfg.me.active ? "This member can't receive messages right now." : 'You can send messages once your profile is verified.'}</p>`}`;
@@ -48,7 +49,7 @@ async function loadThread(scroll = false) {
   const msgs = $('.msgs', box);
   if (t.messages.length !== lastCount || fresh) {
     msgs.innerHTML = t.messages.map((m) => `<div class="m ${m.mine ? 'mine' : ''}">${esc(m.body)}<span class="at">${ago(m.at)}</span></div>`).join('')
-      || `<p class="small muted">Say hi to ${esc(t.user.name)} 👋 and plan something fun. Keep it public, keep it platonic.</p>`;
+      || (t.user.team ? '<p class="small muted">Questions about your profile or a hangout? Write to our team here.</p>' : `<p class="small muted">Say hi to ${esc(t.user.name)} 👋 and plan something fun. Keep it public, keep it platonic.</p>`);
     if (scroll || fresh || t.messages.length > lastCount) msgs.scrollTop = msgs.scrollHeight;
     lastCount = t.messages.length;
   }

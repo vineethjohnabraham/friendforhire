@@ -52,7 +52,7 @@ async function load() {
         <td><b>${esc(m.from_name)}</b><br><span class="small muted">${esc(m.from_email)}</span></td>
         <td><b>${esc(m.to_name)}</b><br><span class="small muted">${esc(m.to_email)}${m.is_read ? ' · read' : ' · unread'}</span></td>
         <td style="white-space:pre-wrap;max-width:420px">${esc(m.body)}</td>
-        <td><button class="btn small dark" data-loginas="${m.from_id}">Log in as sender</button></td></tr>`).join('')}</table>` : '<p class="muted">No messages yet.</p>'}
+        <td>${m.from_id ? `<button class="btn small dark" data-msg="${m.from_id}" data-name="${esc(m.from_name)}">✉️ ${m.to_id === 0 ? 'Reply' : 'Message'}</button> <button class="btn small dark" data-loginas="${m.from_id}">Log in as sender</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">No messages yet.</p>'}
       ${r.hire_chats.length ? `<h3 style="margin-top:26px">Older hangout chats</h3><table class="admin">${r.hire_chats.map((m) => `<tr><td class="small">${new Date(m.created_at).toLocaleString('en-IN')}</td><td><b>${esc(m.from_name)}</b> (hangout #${m.hire_id})</td><td>${esc(m.body)}</td></tr>`).join('')}</table>` : ''}`;
     return;
   }
@@ -92,6 +92,7 @@ async function load() {
         ${u.fee_status === 'due' ? '<button class="btn small dark" data-a="fee-paid">Mark fee paid</button><button class="btn small dark" data-a="waive-fee">Waive fee</button>' : ''}
         ${u.status === 'banned' ? '<button class="btn small dark" data-a="unban">Unban</button>' : '<button class="btn small danger" data-a="ban">Ban</button>'}
         ${u.email_verified ? '' : '<button class="btn small dark" data-a="resend-verify">📧 Resend verification email</button><button class="btn small dark" data-a="confirm-email">Mark email confirmed</button>'}
+        <button class="btn small" data-msg="${u.id}" data-name="${esc(u.name)}">✉️ Message</button>
         <button class="btn small dark" data-loginas="${u.id}">👀 Log in as</button>
         <button class="btn small danger" data-a="delete">🗑️ Delete</button>
       </div>
@@ -101,6 +102,7 @@ async function load() {
 $('#list').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.msg) { openMessage(b.dataset.msg, b.dataset.name); return; }
   if (b.dataset.loginas) {
     try { const r = await api(`/api/admin/users/${b.dataset.loginas}/login-as`, { method: 'POST', body: {} }); location.href = r.next; } catch (err) { toast(err.message, true); }
     return;
@@ -150,3 +152,30 @@ $('#samples-add').addEventListener('click', async () => { const r = await api('/
 $('#samples-remove').addEventListener('click', async () => { if (!confirm('Remove all sample profiles?')) return; const r = await api('/api/admin/samples/remove', { method: 'POST', body: {} }); toast(`Removed ${r.removed} sample profiles`); stats(); });
 stats();
 load();
+
+// Write to a member as "FriendForHire Team"
+const dlg = $('#msg-dialog');
+const mform = $('#msg-form');
+function openMessage(id, name) {
+  mform.dataset.id = id;
+  $('#msg-to').textContent = name;
+  $('#msg-err').textContent = '';
+  mform.body.value = '';
+  dlg.showModal();
+  mform.body.focus();
+}
+$('#msg-cancel').addEventListener('click', () => dlg.close());
+mform.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = mform.body.value.trim();
+  if (!body) return;
+  $('#msg-send').disabled = true;
+  try {
+    const r = await api(`/api/admin/users/${mform.dataset.id}/message`, { method: 'POST', body: { body } });
+    dlg.close();
+    if (r.emailed) toast(`Sent ✓ ${$('#msg-to').textContent} got an email to log in and read it`);
+    else toast(r.warning, true);
+    if (tab === 'messages') load();
+  } catch (err) { $('#msg-err').textContent = err.message; }
+  $('#msg-send').disabled = false;
+});

@@ -447,3 +447,8 @@ img, video, svg { max-width: 100%; }
 .views-bar i { display: block; width: 100%; max-width: 30px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--pink); }
 .views-bar-n, .views-bar-d { font-size: 11px; color: var(--muted); line-height: 1; }
 @media (max-width: 720px) { .views-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .views-bar-d { font-size: 9px; } }
+
+/* Admin: message a member */
+.msg-dialog { width: min(520px, calc(100vw - 32px)); background: #121018; color: #fff; border: 1px solid var(--line, #2a2433); border-radius: 18px; padding: 22px; }
+.msg-dialog::backdrop { background: rgba(0,0,0,.65); }
+.msg-dialog textarea { width: 100%; box-sizing: border-box; }

@@ -63642,7 +63642,7 @@ app.get("/admin/selfie/:id", adminOnly, wrap(async (req, res) => {
   res.sendFile(path5.join(privateDir, path5.basename(u.selfie)));
 }));
 app.post("/api/admin/users/:id/:action", adminOnly, wrap(async (req, res, next) => {
-  if (req.params.action === "login-as") return next();
+  if (req.params.action === "login-as" || req.params.action === "message") return next();
   const u = await one("SELECT * FROM users WHERE id = ?", Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: "Not found" });
   const err = await adminAction(u, req.params.action, String(req.body?.note || "").trim().slice(0, 300));
@@ -63824,6 +63824,7 @@ app.put("/api/me/availability", auth, wrap(async (req, res) => {
   if (!clean.length) await run("INSERT INTO availability (user_id, weekday, start_hour, end_hour) VALUES (?, 0, 8, 8)", req.user.id);
   res.json({ availability: await availabilityOf(req.user.id) });
 }));
+var TEAM = { id: 0, name: "FriendForHire Team", photo: "/img/favicon.svg", team: true };
 var unreadCount = async (uid) => Number((await one("SELECT COUNT(*) AS n FROM dms WHERE to_id = ? AND is_read = 0", uid)).n);
 var lastMailed = /* @__PURE__ */ new Map();
 app.get("/api/conversations", auth, wrap(async (req, res) => {
@@ -63833,13 +63834,40 @@ app.get("/api/conversations", auth, wrap(async (req, res) => {
     ) t GROUP BY other_id ORDER BY last_id DESC LIMIT 100`, me, me, me);
   const out = [];
   for (const r of rows) {
-    const u = await one("SELECT * FROM users WHERE id = ?", r.other_id);
+    const u = Number(r.other_id) === 0 ? TEAM : await one("SELECT * FROM users WHERE id = ?", r.other_id);
     if (!u) continue;
     const last = await one("SELECT from_id, body, created_at FROM dms WHERE id = ?", r.last_id);
     const unread = await one("SELECT COUNT(*) AS n FROM dms WHERE from_id = ? AND to_id = ? AND is_read = 0", u.id, me);
-    out.push({ user: { id: u.id, name: firstName(u.name), photo: shownPhoto(u.photo, u.show_photo) }, last: { mine: last.from_id === me, body: last.body, at: Number(last.created_at) }, unread: Number(unread.n) });
+    out.push({ user: u.team ? TEAM : { id: u.id, name: firstName(u.name), photo: shownPhoto(u.photo, u.show_photo) }, last: { mine: last.from_id === me, body: last.body, at: Number(last.created_at) }, unread: Number(unread.n) });
   }
   res.json(out);
+}));
+app.get("/api/dm/0", auth, wrap(async (req, res) => {
+  const me = req.user.id;
+  const rows = await all("SELECT * FROM (SELECT * FROM dms WHERE (from_id = 0 AND to_id = ?) OR (from_id = ? AND to_id = 0) ORDER BY id DESC LIMIT 300) t ORDER BY id", me, me);
+  await run("UPDATE dms SET is_read = 1 WHERE from_id = 0 AND to_id = ? AND is_read = 0", me);
+  res.json({ user: TEAM, can_send: true, messages: rows.map((m) => ({ id: m.id, mine: m.from_id === me, body: m.body, at: Number(m.created_at) })) });
+}));
+app.post("/api/dm/0", limit("dm", 60, 10), auth, wrap(async (req, res) => {
+  const me = req.user;
+  let body;
+  try {
+    body = text(req.body?.body, "body", 1e3, { required: true });
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  await run("INSERT INTO dms (from_id, to_id, body, created_at) VALUES (?, 0, ?, ?)", me.id, body, Date.now());
+  for (const to of NOTIFY_EMAILS) {
+    sendLater({ to, subject: `\u{1F4AC} ${me.name} replied to the team`, ...layout({
+      heading: `${me.name} replied to the FriendForHire team`,
+      intro: `From: ${me.name} (${me.email})
+
+\u201C${body}\u201D`,
+      button: "Open messages",
+      url: `${APP_URL}/admin#messages`
+    }) });
+  }
+  res.json({ ok: true });
 }));
 app.get("/api/dm/:userId", auth, wrap(async (req, res) => {
   const me = req.user.id;
@@ -63899,11 +63927,43 @@ app.get("/api/admin/messages", adminOnly, wrap(async (req, res) => {
     where = "WHERE a.name LIKE ? OR a.email LIKE ? OR b.name LIKE ? OR b.email LIKE ? OR d.body LIKE ?";
     p.push(...Array(5).fill(`%${q}%`));
   }
-  const dms = await all(`SELECT d.id, d.body, d.created_at, d.is_read, a.id AS from_id, a.name AS from_name, a.email AS from_email, b.id AS to_id, b.name AS to_name, b.email AS to_email
-    FROM dms d JOIN users a ON a.id = d.from_id JOIN users b ON b.id = d.to_id ${where} ORDER BY d.id DESC LIMIT 300`, ...p);
+  const dms = (await all(`SELECT d.id, d.body, d.created_at, d.is_read, d.from_id, a.name AS from_name, a.email AS from_email, d.to_id, b.name AS to_name, b.email AS to_email
+    FROM dms d LEFT JOIN users a ON a.id = d.from_id LEFT JOIN users b ON b.id = d.to_id ${where} ORDER BY d.id DESC LIMIT 300`, ...p)).map((m) => ({
+    ...m,
+    from_id: Number(m.from_id),
+    to_id: Number(m.to_id),
+    from_name: Number(m.from_id) === 0 ? TEAM.name : m.from_name,
+    from_email: Number(m.from_id) === 0 ? "sent by an admin" : m.from_email,
+    to_name: Number(m.to_id) === 0 ? TEAM.name : m.to_name,
+    to_email: Number(m.to_id) === 0 ? "to the admins" : m.to_email
+  })).filter((m) => m.from_name != null && m.to_name != null);
   const chats = await all(`SELECT m.id, m.body, m.created_at, a.id AS from_id, a.name AS from_name, h.id AS hire_id, h.client_id, h.friend_id
     FROM messages m JOIN users a ON a.id = m.sender_id JOIN hires h ON h.id = m.hire_id ORDER BY m.id DESC LIMIT 100`);
   res.json({ dms: dms.map((m) => ({ ...m, created_at: Number(m.created_at) })), hire_chats: chats.map((m) => ({ ...m, created_at: Number(m.created_at) })) });
+}));
+app.post("/api/admin/users/:id/message", adminOnly, wrap(async (req, res) => {
+  const u = await one("SELECT * FROM users WHERE id = ?", Number(req.params.id) || 0);
+  if (!u) return res.status(404).json({ error: "Member not found" });
+  if (u.is_demo) return res.status(400).json({ error: "Sample profiles have no inbox" });
+  let body;
+  try {
+    body = text(req.body?.body, "body", 1e3, { required: true });
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  await run("INSERT INTO dms (from_id, to_id, body, created_at) VALUES (0, ?, ?, ?)", u.id, body, Date.now());
+  try {
+    await sendMail({ to: u.email, subject: "You have a new message on FriendForHire \u{1F4EC}", ...layout({
+      heading: `Hi ${firstName(u.name)}, you have a new message`,
+      intro: "The FriendForHire team has sent you a message. It is waiting in your inbox on FriendForHire. Log in to read it and reply.",
+      button: "Log in to read it",
+      url: `${APP_URL}/messages?with=0`,
+      outro: "For your privacy we never put the message itself in emails."
+    }) });
+  } catch (e) {
+    return res.json({ ok: true, emailed: false, warning: `Message saved in their inbox, but the email failed: ${e.code || ""} ${e.response || e.message}` });
+  }
+  res.json({ ok: true, emailed: true });
 }));
 app.post("/api/admin/users/:id/login-as", adminOnly, wrap(async (req, res) => {
   const u = await one("SELECT * FROM users WHERE id = ?", Number(req.params.id) || 0);

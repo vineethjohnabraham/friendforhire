@@ -44,6 +44,18 @@
   <p class="small muted" id="howto">Compare the <b>live selfie</b> (with the pose they were asked to do) to the <b>profile photo</b>, then open their LinkedIn / Instagram and check it's the same person, the name matches and the account looks real. Approve only when you're sure.</p>
   <div id="list"></div>
 </main>
+<dialog id="msg-dialog" class="msg-dialog">
+  <form id="msg-form" method="dialog">
+    <h3 style="margin:0 0 4px">Message <span class="pink" id="msg-to"></span></h3>
+    <p class="small muted" style="margin:0 0 12px">Sent from <b>FriendForHire Team</b> to their Messages inbox. They get an email saying a message is waiting and to log in to read it (the email doesn't include the text).</p>
+    <textarea name="body" rows="6" maxlength="1000" required placeholder="Write your message…"></textarea>
+    <p class="field-error" id="msg-err"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      <button type="button" class="btn small dark" id="msg-cancel">Cancel</button>
+      <button class="btn small" id="msg-send">Send message</button>
+    </div>
+  </form>
+</dialog>
 <script type="module" src="/js/admin.js"></script>
 </body>
 </html>
