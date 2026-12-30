@@ -85,6 +85,7 @@ async function load() {
       <div class="small">${u.is_friend ? `Wants to be hired at <b>${inr(u.rate)}/hr</b> · ${esc(u.activities.join(', '))}` : 'Only hiring'}</div>
       ${u.tagline ? `<div class="small" style="margin-top:6px"><b>${esc(u.tagline)}</b></div>` : ''}
       ${u.bio ? `<div class="small muted" style="margin-top:4px;white-space:pre-line">${esc(u.bio)}</div>` : ''}
+      <div class="small" style="margin-top:6px">Photo: <b style="color:var(--${u.photo && u.show_photo ? 'ok' : 'warn'})">${!u.photo ? 'none uploaded' : u.show_photo ? 'shown to everyone' : 'hidden (only you and they can see it)'}</b></div>
       <div class="small" style="margin-top:6px">Fee: <b>${esc(u.fee_status)}</b>${u.status_note ? ` · Note: ${esc(u.status_note)}` : ''}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
         ${u.status !== 'approved' && u.status !== 'banned' ? '<button class="btn small ok" data-a="approve">✓ Approve</button>' : ''}
@@ -92,6 +93,7 @@ async function load() {
         ${u.fee_status === 'due' ? '<button class="btn small dark" data-a="fee-paid">Mark fee paid</button><button class="btn small dark" data-a="waive-fee">Waive fee</button>' : ''}
         ${u.status === 'banned' ? '<button class="btn small dark" data-a="unban">Unban</button>' : '<button class="btn small danger" data-a="ban">Ban</button>'}
         ${u.email_verified ? '' : '<button class="btn small dark" data-a="resend-verify">📧 Resend verification email</button><button class="btn small dark" data-a="confirm-email">Mark email confirmed</button>'}
+        ${u.photo ? (u.show_photo ? '<button class="btn small dark" data-a="hide-photo">🙈 Hide photo</button>' : '<button class="btn small dark" data-a="show-photo">🖼️ Show photo</button>') : ''}
         <button class="btn small" data-msg="${u.id}" data-name="${esc(u.name)}">✉️ Message</button>
         <button class="btn small dark" data-loginas="${u.id}">👀 Log in as</button>
         <button class="btn small danger" data-a="delete">🗑️ Delete</button>
@@ -122,7 +124,7 @@ $('#list').addEventListener('click', async (e) => {
       if (a === 'ban') { note = prompt('Why are you banning them?', 'Broke the platonic-only rules'); if (note === null) return; }
       await api(`/api/admin/users/${id}/${a}`, { method: 'POST', body: { note } });
     }
-    toast(b.dataset.a === 'resend-verify' ? 'Verification email sent 📧' : b.dataset.a === 'confirm-email' ? 'Email marked as confirmed ✓' : 'Done ✓');
+    toast(b.dataset.a === 'show-photo' ? 'Photo is now shown on their profile and in Browse 🖼️' : b.dataset.a === 'hide-photo' ? 'Photo hidden 🙈' : b.dataset.a === 'resend-verify' ? 'Verification email sent 📧' : b.dataset.a === 'confirm-email' ? 'Email marked as confirmed ✓' : 'Done ✓');
     load();
     stats();
   } catch (err) { toast(err.message, true); }

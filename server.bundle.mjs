@@ -63125,7 +63125,8 @@ function publicProfile(u) {
     photo: shownPhoto(u.photo, u.show_photo),
     bookable: active(u) && Boolean(u.is_friend) && !u.is_demo,
     verified: { selfie: u.status === "approved" && Boolean(u.email_verified) && !u.is_demo, email: Boolean(u.email_verified), linkedin: Boolean(u.linkedin), instagram: Boolean(u.instagram) },
-    online: u.last_seen && Date.now() - Number(u.last_seen) < 15 * 6e4,
+    // Sample profiles show as online while SAMPLES_ONLINE isn't "false" (set it to false later to turn this off).
+    online: u.is_demo && process.env.SAMPLES_ONLINE !== "false" || Boolean(u.last_seen && Date.now() - Number(u.last_seen) < 15 * 6e4),
     member_since: Number(u.created_at),
     demo: Boolean(u.is_demo)
   };
@@ -63723,6 +63724,9 @@ Reason: ${note}`,
     }
   } else if (a === "delete") {
     await deleteMember(u);
+  } else if (a === "show-photo" || a === "hide-photo") {
+    if (a === "show-photo" && !u.photo) return "This member has no photo to show";
+    await run("UPDATE users SET show_photo = ?, photo_choice_set = 1 WHERE id = ?", a === "show-photo" ? 1 : 0, u.id);
   } else if (a === "fee-paid") {
     await run("UPDATE users SET fee_status = 'paid' WHERE id = ?", u.id);
   } else if (a === "waive-fee") {
