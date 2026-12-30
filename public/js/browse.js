@@ -1,4 +1,4 @@
-import { $, $$, api, chrome, friendCard, esc } from './app.js';
+import { $, $$, api, chrome, friendCard, esc, lockedCard } from './app.js';
 
 const cfg = await chrome();
 const params = new URLSearchParams(location.search);
@@ -16,7 +16,14 @@ async function load() {
   const q = new URLSearchParams({ gender, residency: $('#f-res').value, on: $('#f-on').value, locality: $('#f-area').value, activity: $('#f-act').value, max: $('#f-max').value, q: $('#f-q').value.trim() });
   for (const [k, v] of [...q]) if (!v) q.delete(k);
   history.replaceState(null, '', q.size ? `?${q}` : location.pathname);
-  const list = await api(`/api/friends?${q}`);
+  let list;
+  try {
+    list = await api(`/api/friends?${q}`);
+  } catch (err) {
+    $('.filters').classList.add('hidden');
+    $('#list').innerHTML = lockedCard(err);
+    return;
+  }
   $('#list').innerHTML = list.map(friendCard).join('') || '<div class="card" style="grid-column:1/-1;text-align:center"><h3>No one matches yet 😢</h3><p class="muted">Try another area or activity — or <a href="/join">become the friend</a> people are looking for.</p></div>';
 }
 $$('#g-seg button').forEach((b) => b.addEventListener('click', () => {

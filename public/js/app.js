@@ -43,6 +43,18 @@ export function photoHtml(p, extra = '') {
 export const GENDER_EMOJI = { boy: '', girl: '', nonbinary: '' };
 export const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 
+/** Shown instead of member profiles to visitors and to members who are not approved yet. */
+export function lockedCard(err) {
+  const join = err && err.status === 401;
+  const msg = join ? 'Member profiles are only visible to verified members. Join free, pass our quick live-selfie check, and start browsing once our team approves you.'
+    : (err && err.message) || 'Something went wrong. Please try again.';
+  const ctas = join ? '<a class="btn" href="/join">Join free</a> <a class="btn ghost" href="/login">Log in</a>' : err && err.status === 403 ? '<a class="btn" href="/me">Go to my profile</a>' : '';
+  return `<div class="card locked-card" style="grid-column:1/-1">
+    <div class="lock-ic" aria-hidden="true">${join ? '🔒' : '⏳'}</div>
+    <h3>${join ? 'Members only, for everyone\'s safety' : 'Almost there'}</h3>
+    <p class="muted">${esc(msg)}</p><p>${ctas}</p></div>`;
+}
+
 export function friendCard(f) {
   const overlay = `${f.verified?.selfie ? '<span class="badge">✓ Verified</span>' : '<span class="badge unverified">Unverified</span>'}${f.online ? '<span class="online">Online</span>' : ''}
     <div class="shade"><div class="name">${esc(f.first_name)}, ${f.age} ${GENDER_EMOJI[f.gender] || ''}</div><div class="where">${whereLine(f)}</div></div>`;

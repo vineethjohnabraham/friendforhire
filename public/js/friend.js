@@ -8,6 +8,7 @@ try {
   f = await api(`/api/friends/${id}`);
 } catch (err) {
   if (err.status === 401) { location.replace(`/join?next=${encodeURIComponent(location.pathname)}`); throw err; }
+  if (err.status === 403) { $('#profile').innerHTML = `<div class="center-page"><h1>Almost there ⏳</h1><p class="lead">${esc(err.message)}</p><a class="btn" href="/me">Go to my profile</a></div>`; throw err; }
   $('#profile').innerHTML = '<div class="center-page"><h1>This friend isn\'t available 😢</h1><a class="btn" href="/browse">Browse other friends</a></div>';
   throw new Error('not found');
 }

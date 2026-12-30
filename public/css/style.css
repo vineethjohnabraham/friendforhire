@@ -452,3 +452,25 @@ img, video, svg { max-width: 100%; }
 .msg-dialog { width: min(520px, calc(100vw - 32px)); background: #121018; color: #fff; border: 1px solid var(--line, #2a2433); border-radius: 18px; padding: 22px; }
 .msg-dialog::backdrop { background: rgba(0,0,0,.65); }
 .msg-dialog textarea { width: 100%; box-sizing: border-box; }
+
+/* home: community dashboard */
+.stat-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin: 22px 0; }
+.stat-tile { border: 1px solid var(--line); border-radius: 18px; padding: 18px 14px; background: linear-gradient(160deg, rgba(255, 45, 149, .10), rgba(255, 255, 255, .02)); text-align: center; }
+.stat-tile b { display: block; font: 800 34px/1.1 var(--display, inherit); color: var(--pink2, #ff6fb5); }
+.stat-tile span { font-size: 13px; color: var(--muted, #a3a3b5); }
+.grid2.stat-lists { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
+.stat-lists h3 { margin: 0 0 14px; }
+.bars { display: grid; gap: 9px; }
+.bar-row { display: grid; grid-template-columns: 150px 1fr 34px; align-items: center; gap: 10px; font-size: 14px; }
+.bar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff2d95, #b44dff); }
+.bar-row b { text-align: right; }
+.town-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.town-chip { border: 1px solid #34344a; background: #12121b; padding: 7px 12px; border-radius: 999px; font-size: 14px; }
+.town-chip b { color: var(--pink2, #ff6fb5); margin-left: 4px; }
+.locked-card { text-align: center; padding: 34px 22px; }
+.locked-card .lock-ic { font-size: 40px; margin-bottom: 6px; }
+.locked-card p:last-child { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+@media (max-width: 900px) { .stat-tiles { grid-template-columns: repeat(3, 1fr); } .grid2.stat-lists { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .stat-tile b { font-size: 26px; } .bar-row { grid-template-columns: 110px 1fr 30px; } }

@@ -1,4 +1,4 @@
-import { $, $$, api, chrome, friendCard, esc, inr } from './app.js';
+import { $, $$, api, chrome, friendCard, esc, inr, lockedCard } from './app.js';
 import { activityIcon } from './icons.js';
 
 const cfg = await chrome();
@@ -53,6 +53,24 @@ if (cfg.offer.active) {
   $('#offer').classList.add('hidden');
 }
 
+// Community dashboard: anonymous counts only, no profiles.
+const fmt = (n) => Number(n).toLocaleString('en-IN');
+try {
+  const s = await api('/api/stats');
+  if (s.members) {
+    $('#live-count').textContent = `${fmt(s.members)}+ members`;
+    const tile = (n, label) => `<div class="stat-tile"><b>${fmt(n)}</b><span>${label}</span></div>`;
+    $('#stat-tiles').innerHTML = tile(s.members, 'members') + tile(s.girls, 'girls') + tile(s.boys, 'boys')
+      + tile(s.area_count, 'Bengaluru areas') + tile(s.locals, 'locals') + tile(s.visitors, 'visiting Bengaluru');
+    const max = Math.max(1, ...s.areas.map((a) => a.n));
+    $('#stat-areas').innerHTML = s.areas.map((a) => `<div class="bar-row"><span class="bar-name">${esc(a.name)}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.max(6, (a.n / max) * 100)}%"></span></span><b>${fmt(a.n)}</b></div>`).join('')
+      || '<p class="muted">Be the first in your area.</p>';
+    $('#stat-towns').innerHTML = s.hometowns.map((t) => `<span class="town-chip">${esc(t.name)} <b>${fmt(t.n)}</b></span>`).join('') || '<p class="muted">Members from all over India are joining.</p>';
+    if (s.hometown_count > s.hometowns.length) $('#stat-towns-note').textContent = `and ${s.hometown_count - s.hometowns.length} more cities`;
+    $('#community').classList.remove('hidden');
+  }
+} catch { /* the page still works without the stats */ }
+
 let all = [];
 function render(g) {
   const list = (g ? all.filter((f) => f.gender === g) : all).slice(0, 8);
@@ -66,7 +84,8 @@ $$('#g-seg button').forEach((b) => b.addEventListener('click', () => {
 try {
   all = await api('/api/friends');
   render('');
-  const n = all.length;
-  $('#live-count').textContent = n ? `${n}+ profiles` : 'New friends';
-
-} catch { /* the page still works without the list */ }
+} catch (err) {
+  // Members are visible only to approved members.
+  $('#g-seg').classList.add('hidden');
+  $('#featured').innerHTML = lockedCard(err);
+}

@@ -343,9 +343,33 @@ app.get('/api/config', wrap(async (req, res) => {
   });
 }));
 
+/** Public, anonymous member counts by area and hometown for the home page (no names or profiles). */
+let statsCache = { at: 0, data: null };
+const titleCase = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase());
 app.get('/api/stats', wrap(async (req, res) => {
-  const r = await one("SELECT COUNT(*) AS n FROM users WHERE status = 'approved' AND is_friend = 1");
-  res.json({ friends: Number(r.n) });
+  if (statsCache.data && Date.now() - statsCache.at < 5 * 60e3) return res.json(statsCache.data);
+  const rows = await all("SELECT gender, residency, locality, home_city, is_friend FROM users WHERE status IN ('approved','pending')");
+  const count = (key) => {
+    const m = new Map();
+    for (const r of rows) { const k = key(r); if (k) m.set(k, (m.get(k) || 0) + 1); }
+    return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  };
+  const areas = count((r) => r.residency === 'local' && r.locality);
+  const hometowns = count((r) => { const c = titleCase(String(r.home_city || '').split(',')[0]); return c && !/^(bengaluru|bangalore)$/i.test(c) ? c : ''; });
+  const data = {
+    members: rows.length,
+    friends: rows.filter((r) => r.is_friend).length,
+    boys: rows.filter((r) => r.gender === 'boy').length,
+    girls: rows.filter((r) => r.gender === 'girl').length,
+    locals: rows.filter((r) => r.residency === 'local').length,
+    visitors: rows.filter((r) => r.residency === 'visiting').length,
+    areas: areas.slice(0, 12),
+    area_count: areas.length,
+    hometowns: hometowns.slice(0, 12),
+    hometown_count: hometowns.length,
+  };
+  statsCache = { at: Date.now(), data };
+  res.json(data);
 }));
 
 // ---------------------------------------------------------------- sign up
@@ -531,11 +555,25 @@ app.post('/api/me/photo', limit('photo', 10, 60), auth, wrap(async (req, res) =>
 }));
 
 // ---------------------------------------------------------------- browse
-app.get('/api/friends', wrap(async (req, res) => {
+/** Only approved members (and admins) may see other members. Returns the member, or sends a 401/403 and returns false. */
+async function browseGate(req, res) {
   const me = await currentUser(req);
+  if (req.session.admin || isAdmin(req, me) || (me && active(me))) return me || {};
+  if (!me) { res.status(401).json({ error: 'Join free and get approved to see members.', locked: 'join' }); return false; }
+  const why = me.status === 'rejected' ? "Your profile wasn't approved. Update it from My profile and we'll check it again."
+    : !me.email_verified ? 'Confirm your email first. Then our team checks your profile and you can browse members.'
+    : me.status !== 'approved' ? "Our team is checking your profile. You can browse members as soon as you're approved."
+    : 'Settle your joining fee to start browsing members.';
+  res.status(403).json({ error: why, locked: 'pending' });
+  return false;
+}
+
+app.get('/api/friends', wrap(async (req, res) => {
+  const me = await browseGate(req, res);
+  if (!me) return;
   const where = ["status IN ('approved','pending')", 'is_friend = 1'];
   const p = [];
-  if (me) { where.push('id <> ?'); p.push(me.id); }
+  if (me.id) { where.push('id <> ?'); p.push(me.id); }
   if (V.GENDERS[req.query.gender]) { where.push('gender = ?'); p.push(req.query.gender); }
   where.push("(residency = 'local' OR visit_to >= ?)");
   p.push(V.todayIST());
@@ -553,7 +591,8 @@ app.get('/api/friends', wrap(async (req, res) => {
 }));
 
 app.get('/api/friends/:id', wrap(async (req, res) => {
-  if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: 'Join free to see full profiles', join: true });
+  const own = req.session.userId && req.session.userId === Number(req.params.id);
+  if (!own && !(await browseGate(req, res))) return;
   const u = await one("SELECT * FROM users WHERE id = ? AND status IN ('approved','pending')", Number(req.params.id) || 0);
   if (!u) return res.status(404).json({ error: 'This friend is not available' });
   const done = await one("SELECT COUNT(*) AS n FROM hires WHERE friend_id = ? AND status = 'completed'", u.id);
@@ -909,7 +948,7 @@ async function slotFree(f, date, start, hours) {
 }
 
 app.get('/api/friends/:id/slots', wrap(async (req, res) => {
-  if (!req.session.userId && !req.session.admin) return res.status(401).json({ error: 'Join free to book', join: true });
+  if (!(await browseGate(req, res))) return;
   const f = await one("SELECT * FROM users WHERE id = ? AND status = 'approved' AND is_friend = 1", Number(req.params.id) || 0);
   if (!f) return res.status(404).json({ error: 'Not available' });
   const date = /^\d{4}-\d\d-\d\d$/.test(req.query.date || '') ? req.query.date : istNow().date;
