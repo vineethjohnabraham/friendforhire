@@ -474,3 +474,15 @@ img, video, svg { max-width: 100%; }
 .locked-card p:last-child { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
 @media (max-width: 900px) { .stat-tiles { grid-template-columns: repeat(3, 1fr); } .grid2.stat-lists { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .stat-tile b { font-size: 26px; } .bar-row { grid-template-columns: 110px 1fr 30px; } }
+
+/* locked Browse preview: blurred, made-up portraits */
+.teaser-banner { display: flex; gap: 18px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-color: var(--line); background: linear-gradient(120deg, rgba(255, 45, 149, .12), rgba(124, 58, 237, .08)); }
+.teaser-banner h3 { margin: 0 0 6px; }
+.teaser-banner p { margin: 0; max-width: 640px; }
+.teaser-ctas { display: flex; gap: 10px; flex-wrap: wrap; }
+.fcard.teaser .ph { background: #1a1a26; }
+.teaser-art { position: absolute; inset: 0; width: 100%; height: 100%; filter: blur(9px) saturate(1.15); transform: scale(1.18); }
+.fcard.teaser .lock-pill { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+  background: rgba(10, 8, 16, .72); border: 1px solid rgba(255, 255, 255, .18); color: #fff; font: 700 13px var(--display); padding: 9px 14px; border-radius: 999px; backdrop-filter: blur(4px); transition: background .2s; }
+.fcard.teaser:hover .lock-pill { background: var(--pink); border-color: var(--pink); }
+.blur-txt { filter: blur(5px); user-select: none; }

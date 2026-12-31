@@ -1,4 +1,4 @@
-import { $, $$, api, chrome, friendCard, esc, lockedCard } from './app.js';
+import { $, $$, api, chrome, friendCard, esc, teaserGrid } from './app.js';
 
 const cfg = await chrome();
 const params = new URLSearchParams(location.search);
@@ -21,7 +21,7 @@ async function load() {
     list = await api(`/api/friends?${q}`);
   } catch (err) {
     $('.filters').classList.add('hidden');
-    $('#list').innerHTML = lockedCard(err);
+    $('#list').innerHTML = await teaserGrid(err);
     return;
   }
   $('#list').innerHTML = list.map(friendCard).join('') || '<div class="card" style="grid-column:1/-1;text-align:center"><h3>No one matches yet 😢</h3><p class="muted">Try another area or activity — or <a href="/join">become the friend</a> people are looking for.</p></div>';

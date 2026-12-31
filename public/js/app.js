@@ -43,18 +43,6 @@ export function photoHtml(p, extra = '') {
 export const GENDER_EMOJI = { boy: '', girl: '', nonbinary: '' };
 export const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 
-/** Shown instead of member profiles to visitors and to members who are not approved yet. */
-export function lockedCard(err) {
-  const join = err && err.status === 401;
-  const msg = join ? 'Member profiles are only visible to verified members. Join free, pass our quick live-selfie check, and start browsing once our team approves you.'
-    : (err && err.message) || 'Something went wrong. Please try again.';
-  const ctas = join ? '<a class="btn" href="/join">Join free</a> <a class="btn ghost" href="/login">Log in</a>' : err && err.status === 403 ? '<a class="btn" href="/me">Go to my profile</a>' : '';
-  return `<div class="card locked-card" style="grid-column:1/-1">
-    <div class="lock-ic" aria-hidden="true">${join ? '🔒' : '⏳'}</div>
-    <h3>${join ? 'Members only, for everyone\'s safety' : 'Almost there'}</h3>
-    <p class="muted">${esc(msg)}</p><p>${ctas}</p></div>`;
-}
-
 export function friendCard(f) {
   const overlay = `${f.verified?.selfie ? '<span class="badge">✓ Verified</span>' : '<span class="badge unverified">Unverified</span>'}${f.online ? '<span class="online">Online</span>' : ''}
     <div class="shade"><div class="name">${esc(f.first_name)}, ${f.age} ${GENDER_EMOJI[f.gender] || ''}</div><div class="where">${whereLine(f)}</div></div>`;
@@ -185,4 +173,51 @@ function watchRelease(current) {
   setInterval(check, 60000);
   document.addEventListener('visibilitychange', check);
   window.addEventListener('focus', check);
+}
+
+// ---- locked preview: blurred, made-up portraits (never a real member's photo)
+const SKIN = ['#8d5524', '#a0673f', '#b5784a', '#c68642', '#d39a6a', '#7a4a2a'];
+const HAIR = ['#120c0a', '#1d1310', '#2a1a12', '#3a2418'];
+const TOPS = ['#ff2d95', '#7c3aed', '#0ea5e9', '#f59e0b', '#10b981', '#ef4444', '#f5f5f5', '#1f2937', '#eab308', '#ec4899'];
+const BGS = [['#3b1d4a', '#f2a65a'], ['#123049', '#7dd3fc'], ['#2d1b12', '#fbbf24'], ['#1e293b', '#f472b6'], ['#14342b', '#a3e635'], ['#3f1d2b', '#fda4af'], ['#1f1f3a', '#c4b5fd'], ['#2b2118', '#fde68a']];
+
+function portrait(seed, gender) {
+  let s = (seed + 1) * 9301 + 49297;
+  const r = (n) => { s = (s * 9301 + 49297) % 233280; return Math.floor((s / 233280) * n); };
+  const [bg1, bg2] = BGS[r(BGS.length)];
+  const skin = SKIN[r(SKIN.length)]; const hair = HAIR[r(HAIR.length)]; const top = TOPS[r(TOPS.length)];
+  const girl = gender === 'girl' || (gender !== 'boy' && r(2) === 0);
+  const tilt = r(9) - 4; const x = 50 + r(11) - 5;
+  const bokeh = Array.from({ length: 6 }, () => `<circle cx="${r(100)}" cy="${r(60)}" r="${6 + r(12)}" fill="${[bg2, '#fff', '#ffd6a5'][r(3)]}" opacity=".${3 + r(4)}"/>`).join('');
+  const back = girl ? `<path d="M${x - 21} 40 q-4 34 -10 58 h62 q-6 -24 -10 -58 z" fill="${hair}"/>` : '';
+  const front = girl ? `<path d="M${x - 19} 38 q2 -22 19 -22 q19 0 20 22 q-8 -12 -20 -12 q-12 0 -19 12z" fill="${hair}"/>`
+    : `<path d="M${x - 17} 36 q0 -19 17 -19 q17 0 17 19 q-5 -9 -17 -9 q-12 0 -17 9z" fill="${hair}"/>`;
+  return `<svg class="teaser-art" viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="g${seed}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg1}"/><stop offset="1" stop-color="${bg2}"/></linearGradient></defs>
+    <rect width="100" height="125" fill="url(#g${seed})"/>${bokeh}
+    <g transform="rotate(${tilt} 50 70)">${back}
+      <rect x="${x - 6}" y="52" width="12" height="14" fill="${skin}"/>
+      <path d="M${x - 34} 125 q2 -52 34 -56 q32 4 34 56 z" fill="${top}"/>
+      <ellipse cx="${x}" cy="40" rx="16" ry="19" fill="${skin}"/>${front}</g></svg>`;
+}
+
+/** Blurred preview cards shown instead of Browse to visitors and to members waiting for approval. */
+export async function teaserGrid(err, limit = 24) {
+  const join = !err || err.status === 401;
+  let t = { total: 0, cards: [] };
+  try { t = await api('/api/teaser'); } catch { /* show the banner alone */ }
+  const href = join ? '/join' : '/me';
+  const cta = join ? 'Join free to unlock' : 'Unlocks once approved';
+  const banner = `<div class="card teaser-banner" style="grid-column:1/-1">
+    <div><h3>🔒 ${t.total ? `${t.total.toLocaleString('en-IN')} members are waiting to meet you` : 'Members only, for everyone\'s safety'}</h3>
+    <p class="muted">${join ? 'Photos and profiles are only visible to verified members. Join free, pass our quick live-selfie check, and unlock everyone once our team approves you.' : esc(err.message)}</p></div>
+    <p class="teaser-ctas">${join ? '<a class="btn" href="/join">Join free &amp; unlock</a><a class="btn ghost" href="/login">Log in</a>' : '<a class="btn" href="/me">Go to my profile</a>'}</p></div>`;
+  const cards = t.cards.slice(0, limit).map((c) => `<a class="fcard teaser" href="${href}" title="${cta}">
+    <div class="ph">${portrait(c.k, c.gender)}
+      ${c.verified ? '<span class="badge">✓ Verified</span>' : ''}${c.online ? '<span class="online">Online</span>' : ''}
+      <span class="lock-pill">${icon('lock', 'ic sm')} ${cta}</span>
+      <div class="shade"><div class="name">${esc(c.initial)}<span class="blur-txt">●●●●</span>, ${c.age} ${GENDER_EMOJI[c.gender] || ''}</div><div class="where">${esc(c.where || 'Bengaluru')}</div></div></div>
+    <div class="meta"><div class="tagline"><span class="blur-txt">Loves long chats over filter coffee and weekend plans</span></div>
+      <div class="bottom"><span class="rate">${inr(c.rate)}<small>/hr</small></span><span class="tag">${esc(c.activity)}</span></div></div></a>`).join('');
+  return banner + cards;
 }

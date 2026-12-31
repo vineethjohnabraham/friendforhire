@@ -63416,6 +63416,26 @@ async function browseGate(req, res) {
   res.status(403).json({ error: why, locked: "pending" });
   return false;
 }
+app.get("/api/teaser", wrap(async (req, res) => {
+  const rows = await all(`SELECT name, gender, dob, residency, locality, home_city, rate, activities, is_demo, status, email_verified, last_seen
+    FROM users WHERE status IN ('approved','pending') AND is_friend = 1 AND (residency = 'local' OR visit_to >= ?)
+    ORDER BY (status = 'approved' AND email_verified = 1) DESC, is_demo ASC, last_seen DESC, id DESC LIMIT 24`, todayIST());
+  const total = await one("SELECT COUNT(*) AS n FROM users WHERE status IN ('approved','pending') AND is_friend = 1");
+  res.json({
+    total: Number(total.n),
+    cards: rows.map((u, i) => ({
+      k: i,
+      initial: String(u.name || "?").trim().charAt(0).toUpperCase(),
+      gender: u.gender,
+      age: age(u.dob),
+      where: u.residency === "visiting" ? `Visiting from ${String(u.home_city || "").split(",")[0]}` : u.locality,
+      rate: u.rate,
+      activity: (u.activities || "").split("|")[0] || "Hang out",
+      verified: u.status === "approved" && Boolean(u.email_verified) && !u.is_demo,
+      online: u.is_demo && process.env.SAMPLES_ONLINE !== "false" || Boolean(u.last_seen && Date.now() - Number(u.last_seen) < 15 * 6e4)
+    }))
+  });
+}));
 app.get("/api/friends", wrap(async (req, res) => {
   const me = await browseGate(req, res);
   if (!me) return;

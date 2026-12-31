@@ -1,4 +1,4 @@
-import { $, $$, api, chrome, friendCard, esc, inr, lockedCard } from './app.js';
+import { $, $$, api, chrome, friendCard, esc, inr, teaserGrid } from './app.js';
 import { activityIcon } from './icons.js';
 
 const cfg = await chrome();
@@ -87,5 +87,5 @@ try {
 } catch (err) {
   // Members are visible only to approved members.
   $('#g-seg').classList.add('hidden');
-  $('#featured').innerHTML = lockedCard(err);
+  $('#featured').innerHTML = await teaserGrid(err, 8);
 }
