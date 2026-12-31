@@ -6,6 +6,11 @@ if (cfg.me) location.href = nextUrl?.startsWith('/') ? nextUrl : '/me';
 if (nextUrl) $('#why-join').classList.remove('hidden');
 const form = $('#join');
 const STEPS = 7;
+// The LinkedIn / Instagram step is switched off for now. Set to true to ask for socials again.
+const ASK_SOCIALS = false;
+const SHOWN = Array.from({ length: STEPS }, (_, i) => i + 1).filter((s) => ASK_SOCIALS || s !== 2);
+const nextStep = (n) => (n + 1 === 2 && !ASK_SOCIALS ? 3 : n + 1);
+const prevStep = (n) => (n - 1 === 2 && !ASK_SOCIALS ? 1 : n - 1);
 let step = 1;
 
 $('#fee-line').innerHTML = cfg.offer.active
@@ -132,7 +137,7 @@ function check(n) {
     if (age > 80) return err('dob', 'Check your date of birth');
     if (!v('gender')) return err('gender', 'Choose one');
   }
-  if (n === 2 && !v('linkedin') && !v('instagram')) return err('linkedin', 'Add your LinkedIn or Instagram');
+  if (n === 2 && ASK_SOCIALS && !v('linkedin') && !v('instagram')) return err('linkedin', 'Add your LinkedIn or Instagram');
   if (n === 3) {
     if (v('home_city').length < 2) return err('home_city', 'Enter the city you are from');
     if (v('residency') === 'local' && !v('locality')) return err('locality', 'Choose your area in Bengaluru');
@@ -163,7 +168,7 @@ const FIELD_STEP = { name: 1, email: 1, password: 1, phone: 1, dob: 1, gender: 1
 function show(n) {
   step = n;
   $$('.step').forEach((s) => s.classList.toggle('hidden', Number(s.dataset.step) !== n));
-  $('#progress').innerHTML = Array.from({ length: STEPS }, (_, i) => `<div class="${i < n ? 'on' : ''}"></div>`).join('');
+  $('#progress').innerHTML = SHOWN.map((s) => `<div class="${s <= n ? 'on' : ''}"></div>`).join('');
   $('#back').style.visibility = n > 1 ? 'visible' : 'hidden';
   $('#next').textContent = n === STEPS ? 'Create my account 🎉' : 'Next →';
   $('#nav').classList.toggle('hidden', n > STEPS);
@@ -173,10 +178,10 @@ function show(n) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-$('#back').addEventListener('click', () => show(step - 1));
+$('#back').addEventListener('click', () => show(prevStep(step)));
 $('#next').addEventListener('click', async () => {
   if (!check(step)) return;
-  if (step < STEPS) return show(step + 1);
+  if (step < STEPS) return show(nextStep(step));
   const d = Object.fromEntries(new FormData(form));
   const body = { ...d, activities: d.activities ? d.activities.split('|') : [], is_friend: isFriend, agree: form.agree.checked, show_photo: form.show_photo.checked, rate: Number(d.rate) };
   $('#next').disabled = true;

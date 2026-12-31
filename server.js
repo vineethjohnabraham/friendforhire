@@ -239,7 +239,7 @@ async function sendVerify(u, { wait = false } = {}) {
     subject: 'Confirm your email for FriendForHire',
     ...layout({
       heading: `Hey ${firstName(u.name)}, you're almost in!`,
-      intro: 'Tap below to confirm your email. After that our team checks your selfie against your profile photo and socials, usually within 24 hours.',
+      intro: 'Tap below to confirm your email. After that our team checks your selfie against your profile photo, usually within 24 hours.',
       button: 'Confirm my email',
       url: `${APP_URL}/auth/verify?t=${t}`,
       outro: "Didn't sign up? Ignore this email and nothing happens.",
@@ -391,7 +391,6 @@ app.post('/api/register', limit('register', 5, 60), wrap(async (req, res) => {
     const phone = V.phone(b.phone);
     const linkedin = V.linkedin(b.linkedin);
     const instagram = V.instagram(b.instagram);
-    if (!linkedin && !instagram) throw new V.Invalid('linkedin', 'Add your LinkedIn or Instagram so we can check you are real');
     const place = placeFields(b);
     const isFriend = b.is_friend !== false;
     const tagline = V.text(b.tagline, 'tagline', 120);
@@ -1158,7 +1157,7 @@ ${row('Tagline', esc(u.tagline))}</table>`;
       attachments,
       ...layout({
         heading: `${subject} 🕵️`,
-        intro: 'Check that the live selfie (with the requested pose) is the same person as the profile photo and their LinkedIn / Instagram. Then approve or reject with one click.',
+        intro: 'Check that the live selfie (with the requested pose) is the same person as the profile photo (and their LinkedIn / Instagram, if they added one). Then approve or reject with one click.',
         extra,
         button: 'Review & approve',
         url: reviewUrl(u.id),
